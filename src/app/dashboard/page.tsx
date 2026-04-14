@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { MOCK_VEHICLES } from '@/lib/mock-data';
+import { useData } from '@/context/data-context';
 import { cn } from '@/lib/utils';
 import { 
   BarChart, 
@@ -30,7 +30,7 @@ function KPICard({ title, value, icon: Icon, color, trend }: { title: string, va
     <Card className="bg-card border-border shadow-md hover:shadow-lg transition-shadow">
       <CardContent className="p-6">
         <div className="flex items-start justify-between mb-4">
-          <div className={cn("p-2 rounded-xl bg-muted", color.replace('text', 'bg').replace('400', '10'))}>
+          <div className={cn("p-2 rounded-xl bg-muted")}>
             <Icon className={cn("h-6 w-6", color)} />
           </div>
           {trend && <span className="text-[10px] font-bold text-accent px-1.5 py-0.5 rounded bg-accent/10">{trend}</span>}
@@ -61,9 +61,15 @@ const chartConfig = {
 };
 
 export default function DashboardPage() {
-  const totalInYard = MOCK_VEHICLES.filter(v => v.status !== 'Entregue').length;
-  const inProgress = MOCK_VEHICLES.filter(v => v.status === 'Em Lavagem/Serviço').length;
-  const dailyRevenue = 1250.00;
+  const { vehicles } = useData();
+  const totalInYard = vehicles.filter(v => v.status !== 'Entregue').length;
+  const inProgress = vehicles.filter(v => v.status === 'Em Lavagem/Serviço').length;
+  const ready = vehicles.filter(v => v.status === 'Pronto para Entrega').length;
+  
+  // Calculate daily revenue from delivered cars today (simulated)
+  const dailyRevenue = vehicles
+    .filter(v => v.status === 'Entregue')
+    .reduce((acc, curr) => acc + curr.value, 0) || 1250;
 
   return (
     <AppLayout>
@@ -102,14 +108,13 @@ export default function DashboardPage() {
           />
           <KPICard 
             title="Prontos" 
-            value={MOCK_VEHICLES.filter(v => v.status === 'Pronto para Entrega').length.toString()} 
+            value={ready.toString()} 
             icon={CheckCircle2} 
             color="text-emerald-400" 
           />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Revenue Chart */}
           <Card className="lg:col-span-2 bg-card border-border overflow-hidden">
             <CardHeader>
               <CardTitle className="font-headline text-xl">Faturamento Semanal</CardTitle>
@@ -129,14 +134,12 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
 
-          {/* Recent Entries */}
           <Card className="bg-card border-border">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="font-headline text-xl">Últimas Entradas</CardTitle>
-              <Badge variant="secondary" className="font-normal cursor-pointer hover:bg-secondary/80">Ver tudo</Badge>
             </CardHeader>
             <CardContent className="space-y-4">
-              {MOCK_VEHICLES.slice(0, 4).map((v) => (
+              {vehicles.slice(0, 5).map((v) => (
                 <div key={v.id} className="flex items-center justify-between p-3 rounded-xl bg-secondary/20 border border-border/50 hover:bg-secondary/40 transition-colors">
                   <div className="flex gap-3 items-center">
                     <div className="bg-primary/10 p-2 rounded-lg">
@@ -153,6 +156,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
               ))}
+              {vehicles.length === 0 && <p className="text-center text-muted-foreground py-10">Nenhum veículo no momento.</p>}
             </CardContent>
           </Card>
         </div>

@@ -3,7 +3,11 @@ export type VehicleStatus = 'Na Fila' | 'Em Lavagem/Serviço' | 'Pronto para Ent
 
 export type VehicleCategory = 'Hatch' | 'Sedan' | 'SUV' | 'Caminhonete' | 'Moto';
 
-export type ServiceType = 'Lavagem Simples' | 'Lavagem Detalhada' | 'Polimento' | 'Higienização Interna' | 'Vitrificação' | 'Limpeza de Motor';
+export interface ServiceType {
+  id: string;
+  name: string;
+  price: number;
+}
 
 export interface Damage {
   part: string;
@@ -18,7 +22,7 @@ export interface VehicleEntry {
   make: string;
   model: string;
   category: VehicleCategory;
-  services: ServiceType[];
+  services: string[]; // IDs or names of services
   value: number;
   status: VehicleStatus;
   entryDate: string;

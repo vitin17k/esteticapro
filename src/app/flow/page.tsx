@@ -11,17 +11,19 @@ import {
   RefreshCw,
   Clock,
   Wrench,
-  PackageCheck
+  PackageCheck,
+  Trash2,
+  Edit
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { MOCK_VEHICLES } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
 import { VehicleEntry, VehicleStatus } from '@/lib/types';
 import { generateCarReadyWhatsAppMessage } from '@/ai/flows/car-ready-whatsapp-message-generation';
 import { useToast } from '@/hooks/use-toast';
+import { useData } from '@/context/data-context';
 
 const STATUS_COLUMNS: { label: VehicleStatus, icon: any, color: string }[] = [
   { label: 'Na Fila', icon: Clock, color: 'border-muted-foreground/30 bg-muted/5 text-muted-foreground' },
@@ -32,11 +34,12 @@ const STATUS_COLUMNS: { label: VehicleStatus, icon: any, color: string }[] = [
 
 export default function FlowPage() {
   const { toast } = useToast();
-  const [vehicles, setVehicles] = useState<VehicleEntry[]>(MOCK_VEHICLES);
+  const { vehicles, updateVehicle, deleteVehicle } = useData();
+  const [searchTerm, setSearchTerm] = useState('');
   const [loadingMsg, setLoadingMsg] = useState<string | null>(null);
 
   const moveVehicle = (id: string, newStatus: VehicleStatus) => {
-    setVehicles(prev => prev.map(v => v.id === id ? { ...v, status: newStatus } : v));
+    updateVehicle(id, { status: newStatus });
     toast({
       title: "Status Atualizado",
       description: `Veículo movido para ${newStatus}`,
@@ -54,20 +57,23 @@ export default function FlowPage() {
       const whatsappUrl = `https://wa.me/${vehicle.clientPhone.replace(/\D/g, '')}?text=${encodeURIComponent(result.whatsappMessage)}`;
       window.open(whatsappUrl, '_blank');
       
-      toast({
-        title: "Mensagem Gerada",
-        description: "Abrindo o WhatsApp...",
-      });
+      toast({ title: "Mensagem Gerada", description: "Abrindo o WhatsApp..." });
     } catch (error) {
       toast({
         variant: "destructive",
         title: "Erro ao gerar mensagem",
-        description: "Não foi possível gerar a mensagem automática no momento.",
+        description: "Não foi possível gerar a mensagem automática.",
       });
     } finally {
       setLoadingMsg(null);
     }
   };
+
+  const filteredVehicles = vehicles.filter(v => 
+    v.plate.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    v.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    v.model.toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
   return (
     <AppLayout>
@@ -79,11 +85,15 @@ export default function FlowPage() {
           </div>
           <div className="relative w-full md:w-64">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input placeholder="Buscar placa ou cliente..." className="pl-10" />
+            <Input 
+              placeholder="Buscar placa ou cliente..." 
+              className="pl-10" 
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
           </div>
         </header>
 
-        {/* Kanban Board */}
         <div className="flex-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 overflow-x-auto pb-6">
           {STATUS_COLUMNS.map((col) => (
             <div key={col.label} className="flex flex-col gap-4 min-w-[280px]">
@@ -93,21 +103,27 @@ export default function FlowPage() {
                   {col.label}
                 </div>
                 <Badge variant="secondary" className="bg-background">
-                  {vehicles.filter(v => v.status === col.label).length}
+                  {filteredVehicles.filter(v => v.status === col.label).length}
                 </Badge>
               </div>
 
               <div className="flex flex-col gap-3">
-                {vehicles
+                {filteredVehicles
                   .filter(v => v.status === col.label)
                   .map((vehicle) => (
-                    <Card key={vehicle.id} className="bg-card border-border hover:border-primary/50 transition-colors shadow-sm cursor-grab active:cursor-grabbing">
+                    <Card key={vehicle.id} className="bg-card border-border hover:border-primary/50 transition-all shadow-sm group">
                       <CardContent className="p-4 space-y-3">
                         <div className="flex justify-between items-start">
                           <Badge className="bg-primary/20 text-primary hover:bg-primary/30 font-bold border-none">
                             {vehicle.plate}
                           </Badge>
-                          <span className="text-[10px] text-muted-foreground uppercase font-bold">{vehicle.category}</span>
+                          <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                             <Button size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={() => {
+                               if (confirm('Remover este veículo?')) deleteVehicle(vehicle.id);
+                             }}>
+                               <Trash2 className="h-3 w-3" />
+                             </Button>
+                          </div>
                         </div>
                         
                         <div>
@@ -155,7 +171,7 @@ export default function FlowPage() {
                       </CardContent>
                     </Card>
                   ))}
-                {vehicles.filter(v => v.status === col.label).length === 0 && (
+                {filteredVehicles.filter(v => v.status === col.label).length === 0 && (
                   <div className="border-2 border-dashed border-border rounded-xl p-8 flex flex-col items-center justify-center text-muted-foreground opacity-30">
                     <Car className="h-8 w-8 mb-2" />
                     <span className="text-sm">Vazio</span>
