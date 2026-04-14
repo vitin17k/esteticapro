@@ -1,4 +1,3 @@
-
 "use client"
 
 import React from 'react';
@@ -14,6 +13,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { MOCK_VEHICLES } from '@/lib/mock-data';
+import { cn } from '@/lib/utils';
 import { 
   BarChart, 
   Bar, 
