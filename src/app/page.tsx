@@ -3,19 +3,24 @@
 
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { 
   Car, 
   CheckCircle2, 
   Clock, 
   ShieldCheck, 
   ArrowRight,
-  ChevronRight,
   Star
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import placeholderData from '@/app/lib/placeholder-images.json';
 
 export default function LandingPage() {
+  const images = placeholderData.placeholderImages;
+  const heroCar = images.find(i => i.id === 'hero-car');
+  const dashboardPreview = images.find(i => i.id === 'dashboard-mockup');
+
   return (
     <div className="min-h-screen bg-background text-foreground font-body">
       {/* Header */}
@@ -72,32 +77,25 @@ export default function LandingPage() {
           </div>
         </div>
 
-        {/* Hero Image / Mockup Placeholder */}
+        {/* Optimized Hero Image */}
         <div className="mt-20 rounded-3xl border border-border bg-card/50 backdrop-blur-sm p-4 shadow-2xl relative max-w-5xl mx-auto aspect-video flex items-center justify-center overflow-hidden">
-           <div className="absolute inset-0 bg-gradient-to-tr from-primary/5 to-transparent"></div>
-           <Car className="h-48 w-48 text-primary opacity-20" />
-           <p className="absolute bottom-10 font-headline font-bold text-muted-foreground/40">Interface Dashboard Pro</p>
+           {heroCar && (
+             <Image 
+                src={heroCar.imageUrl} 
+                alt={heroCar.description} 
+                fill 
+                className="object-cover opacity-40 mix-blend-overlay"
+                data-ai-hint={heroCar.imageHint}
+                priority
+             />
+           )}
+           <div className="absolute inset-0 bg-gradient-to-tr from-background via-transparent to-transparent"></div>
+           <Car className="h-48 w-48 text-primary relative z-10 opacity-80" />
+           <p className="absolute bottom-10 font-headline font-bold text-muted-foreground relative z-10">Interface Dashboard Pro</p>
         </div>
       </section>
 
-      {/* Stats */}
-      <section className="border-y border-border bg-secondary/20">
-        <div className="container mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-4 gap-8">
-          {[
-            { label: 'Detailers Ativos', val: '+500' },
-            { label: 'Veículos Lavados', val: '+50k' },
-            { label: 'Tempo Médio Economizado', val: '2h/dia' },
-            { label: 'Satisfação Cliente', val: '99%' },
-          ].map((stat, i) => (
-            <div key={i} className="text-center">
-              <p className="text-3xl font-bold font-headline mb-1">{stat.val}</p>
-              <p className="text-sm text-muted-foreground font-medium">{stat.label}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Features */}
+      {/* Features with Optimized Images */}
       <section id="features" className="container mx-auto px-6 py-32 space-y-20">
         <div className="text-center space-y-4">
           <h2 className="font-headline text-4xl font-bold">Tudo que seu pátio precisa.</h2>
@@ -135,6 +133,33 @@ export default function LandingPage() {
               </CardContent>
             </Card>
           ))}
+        </div>
+        
+        {/* System Preview Section */}
+        <div className="mt-20 flex flex-col lg:flex-row items-center gap-12 bg-secondary/10 rounded-[40px] p-8 lg:p-16 border border-border">
+          <div className="flex-1 space-y-6">
+            <h3 className="text-3xl font-headline font-bold">Interface Moderna e Intuitiva</h3>
+            <p className="text-muted-foreground text-lg">Desenhada para a velocidade do dia a dia. Acesse do celular ou tablet diretamente do pátio.</p>
+            <ul className="space-y-3">
+              {[ 'Modo Escuro nativo', 'Gráficos de faturamento', 'Controle de presença' ].map(item => (
+                <li key={item} className="flex items-center gap-2 font-medium">
+                  <CheckCircle2 className="h-5 w-5 text-accent" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex-1 relative aspect-square lg:aspect-video w-full rounded-2xl overflow-hidden border border-border shadow-xl">
+            {dashboardPreview && (
+              <Image 
+                src={dashboardPreview.imageUrl} 
+                alt={dashboardPreview.description}
+                fill
+                className="object-cover"
+                data-ai-hint={dashboardPreview.imageHint}
+              />
+            )}
+          </div>
         </div>
       </section>
 

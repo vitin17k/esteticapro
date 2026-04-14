@@ -1,7 +1,7 @@
 
 "use client"
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { AppLayout } from '@/components/layout/app-layout';
 import { 
   Search, 
@@ -12,8 +12,7 @@ import {
   Clock,
   Wrench,
   PackageCheck,
-  Trash2,
-  Edit
+  Trash2
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -37,6 +36,15 @@ export default function FlowPage() {
   const { vehicles, updateVehicle, deleteVehicle } = useData();
   const [searchTerm, setSearchTerm] = useState('');
   const [loadingMsg, setLoadingMsg] = useState<string | null>(null);
+
+  // Otimização: Memoização da busca para evitar filtros pesados no render principal
+  const filteredVehicles = useMemo(() => {
+    return vehicles.filter(v => 
+      v.plate.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      v.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      v.model.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  }, [vehicles, searchTerm]);
 
   const moveVehicle = (id: string, newStatus: VehicleStatus) => {
     updateVehicle(id, { status: newStatus });
@@ -68,12 +76,6 @@ export default function FlowPage() {
       setLoadingMsg(null);
     }
   };
-
-  const filteredVehicles = vehicles.filter(v => 
-    v.plate.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    v.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    v.model.toLowerCase().includes(searchTerm.toLowerCase())
-  );
 
   return (
     <AppLayout>

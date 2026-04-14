@@ -10,8 +10,14 @@
     {
       "id": "hero-car",
       "description": "Clean shiny car in a detailing studio",
-      "imageUrl": "https://picsum.photos/seed/detailing-hero/800/600",
+      "imageUrl": "https://picsum.photos/seed/detailing-hero/1200/800",
       "imageHint": "car detailing"
+    },
+    {
+      "id": "dashboard-mockup",
+      "description": "Interface do sistema em um tablet",
+      "imageUrl": "https://picsum.photos/seed/app-interface/1000/600",
+      "imageHint": "dashboard interface"
     }
   ]
 }

@@ -1,7 +1,7 @@
 
 "use client"
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { AppLayout } from '@/components/layout/app-layout';
 import { 
   TrendingUp, 
@@ -62,14 +62,23 @@ const chartConfig = {
 
 export default function DashboardPage() {
   const { vehicles } = useData();
-  const totalInYard = vehicles.filter(v => v.status !== 'Entregue').length;
-  const inProgress = vehicles.filter(v => v.status === 'Em Lavagem/Serviço').length;
-  const ready = vehicles.filter(v => v.status === 'Pronto para Entrega').length;
   
-  // Calculate daily revenue from delivered cars today (simulated)
-  const dailyRevenue = vehicles
-    .filter(v => v.status === 'Entregue')
-    .reduce((acc, curr) => acc + curr.value, 0) || 1250;
+  // Otimização: Memoização dos cálculos para evitar re-calculo em cada render
+  const stats = useMemo(() => {
+    const totalInYard = vehicles.filter(v => v.status !== 'Entregue').length;
+    const inProgress = vehicles.filter(v => v.status === 'Em Lavagem/Serviço').length;
+    const ready = vehicles.filter(v => v.status === 'Pronto para Entrega').length;
+    const delivered = vehicles.filter(v => v.status === 'Entregue');
+    const dailyRevenue = delivered.reduce((acc, curr) => acc + curr.value, 0) || 1250;
+    
+    return {
+      totalInYard,
+      inProgress,
+      ready,
+      dailyRevenue,
+      lastEntries: vehicles.slice(0, 5)
+    };
+  }, [vehicles]);
 
   return (
     <AppLayout>
@@ -89,26 +98,26 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <KPICard 
             title="Faturamento Dia" 
-            value={`R$ ${dailyRevenue.toFixed(2)}`} 
+            value={`R$ ${stats.dailyRevenue.toFixed(2)}`} 
             icon={Wallet} 
             color="text-accent" 
             trend="+R$ 200,00"
           />
           <KPICard 
             title="Carros no Pátio" 
-            value={totalInYard.toString()} 
+            value={stats.totalInYard.toString()} 
             icon={Car} 
             color="text-primary" 
           />
           <KPICard 
             title="Em Serviço" 
-            value={inProgress.toString()} 
+            value={stats.inProgress.toString()} 
             icon={Clock} 
             color="text-orange-400" 
           />
           <KPICard 
             title="Prontos" 
-            value={ready.toString()} 
+            value={stats.ready.toString()} 
             icon={CheckCircle2} 
             color="text-emerald-400" 
           />
@@ -139,7 +148,7 @@ export default function DashboardPage() {
               <CardTitle className="font-headline text-xl">Últimas Entradas</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {vehicles.slice(0, 5).map((v) => (
+              {stats.lastEntries.map((v) => (
                 <div key={v.id} className="flex items-center justify-between p-3 rounded-xl bg-secondary/20 border border-border/50 hover:bg-secondary/40 transition-colors">
                   <div className="flex gap-3 items-center">
                     <div className="bg-primary/10 p-2 rounded-lg">
@@ -156,7 +165,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
               ))}
-              {vehicles.length === 0 && <p className="text-center text-muted-foreground py-10">Nenhum veículo no momento.</p>}
+              {stats.lastEntries.length === 0 && <p className="text-center text-muted-foreground py-10">Nenhum veículo no momento.</p>}
             </CardContent>
           </Card>
         </div>
