@@ -1,3 +1,4 @@
+
 "use client"
 
 import React from 'react';
@@ -32,6 +33,25 @@ const CHART_DATA = [
   { name: 'Sex', val: 2800 },
   { name: 'Sáb', val: 3500 },
 ];
+
+function KPICard({ title, value, icon: Icon, color, trend }: { title: string, value: string, icon: any, color: string, trend?: string }) {
+  return (
+    <Card className="bg-card border-border shadow-md hover:shadow-lg transition-shadow">
+      <CardContent className="p-6">
+        <div className="flex items-start justify-between mb-4">
+          <div className={cn("p-2 rounded-xl bg-muted", color.replace('text', 'bg').replace('400', '10'))}>
+            <Icon className={cn("h-6 w-6", color)} />
+          </div>
+          {trend && <span className="text-[10px] font-bold text-accent px-1.5 py-0.5 rounded bg-accent/10">{trend}</span>}
+        </div>
+        <div>
+          <p className="text-sm font-medium text-muted-foreground mb-1">{title}</p>
+          <p className="text-3xl font-headline font-bold">{value}</p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function DashboardPage() {
   const totalInYard = MOCK_VEHICLES.filter(v => v.status !== 'Entregue').length;
@@ -136,24 +156,5 @@ export default function DashboardPage() {
         </div>
       </div>
     </AppLayout>
-  );
-}
-
-function KPICard({ title, value, icon: Icon, color, trend }: { title: string, value: string, icon: any, color: string, trend?: string }) {
-  return (
-    <Card className="bg-card border-border shadow-md hover:shadow-lg transition-shadow">
-      <CardContent className="p-6">
-        <div className="flex items-start justify-between mb-4">
-          <div className={cn("p-2 rounded-xl bg-muted", color.replace('text', 'bg').replace('400', '10'))}>
-            <Icon className={cn("h-6 w-6", color)} />
-          </div>
-          {trend && <span className="text-[10px] font-bold text-accent px-1.5 py-0.5 rounded bg-accent/10">{trend}</span>}
-        </div>
-        <div>
-          <p className="text-sm font-medium text-muted-foreground mb-1">{title}</p>
-          <p className="text-3xl font-headline font-bold">{value}</p>
-        </div>
-      </CardContent>
-    </Card>
   );
 }

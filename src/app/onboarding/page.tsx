@@ -3,7 +3,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Building2, Phone, Upload, ArrowRight } from 'lucide-react';
+import { Building2, Phone, Upload, ArrowRight, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -16,6 +16,10 @@ export default function OnboardingPage() {
   const handleNext = () => {
     if (step < 2) setStep(step + 1);
     else router.push('/dashboard');
+  };
+
+  const handleFinish = () => {
+    router.push('/dashboard');
   };
 
   return (
@@ -54,7 +58,10 @@ export default function OnboardingPage() {
           ) : (
             <div className="space-y-6 text-center">
               <div className="space-y-2 text-left">
-                <Label>Logo da Empresa</Label>
+                <div className="flex justify-between items-center">
+                  <Label>Logo da Empresa <span className="text-muted-foreground font-normal">(Opcional)</span></Label>
+                  <Button variant="link" onClick={handleFinish} className="text-primary p-0 h-auto">Pular este passo</Button>
+                </div>
                 <div className="border-2 border-dashed border-border rounded-2xl p-12 flex flex-col items-center justify-center bg-secondary/30 cursor-pointer hover:bg-secondary/50 transition-colors">
                   <Upload className="h-10 w-10 text-muted-foreground mb-4" />
                   <p className="font-medium">Clique para fazer upload ou arraste</p>
@@ -63,7 +70,7 @@ export default function OnboardingPage() {
               </div>
               <div className="flex gap-4">
                 <Button variant="ghost" onClick={() => setStep(1)} className="flex-1 h-12">Voltar</Button>
-                <Button onClick={handleNext} className="flex-[2] h-12 text-lg font-bold">Finalizar Setup</Button>
+                <Button onClick={handleFinish} className="flex-[2] h-12 text-lg font-bold">Finalizar Setup</Button>
               </div>
             </div>
           )}
