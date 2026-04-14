@@ -25,15 +25,6 @@ import {
   ResponsiveContainer 
 } from 'recharts';
 
-const CHART_DATA = [
-  { name: 'Seg', val: 1200 },
-  { name: 'Ter', val: 1900 },
-  { name: 'Qua', val: 1500 },
-  { name: 'Qui', val: 2100 },
-  { name: 'Sex', val: 2800 },
-  { name: 'Sáb', val: 3500 },
-];
-
 function KPICard({ title, value, icon: Icon, color, trend }: { title: string, value: string, icon: any, color: string, trend?: string }) {
   return (
     <Card className="bg-card border-border shadow-md hover:shadow-lg transition-shadow">
@@ -52,6 +43,15 @@ function KPICard({ title, value, icon: Icon, color, trend }: { title: string, va
     </Card>
   );
 }
+
+const CHART_DATA = [
+  { name: 'Seg', val: 1200 },
+  { name: 'Ter', val: 1900 },
+  { name: 'Qua', val: 1500 },
+  { name: 'Qui', val: 2100 },
+  { name: 'Sex', val: 2800 },
+  { name: 'Sáb', val: 3500 },
+];
 
 export default function DashboardPage() {
   const totalInYard = MOCK_VEHICLES.filter(v => v.status !== 'Entregue').length;
