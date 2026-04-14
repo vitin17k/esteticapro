@@ -1,3 +1,4 @@
+
 "use client"
 
 import React, { useState } from 'react';
@@ -12,7 +13,7 @@ import {
   Wrench,
   PackageCheck
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,10 +24,10 @@ import { generateCarReadyWhatsAppMessage } from '@/ai/flows/car-ready-whatsapp-m
 import { useToast } from '@/hooks/use-toast';
 
 const STATUS_COLUMNS: { label: VehicleStatus, icon: any, color: string }[] = [
-  { label: 'Na Fila', icon: Clock, color: 'border-muted-foreground/30 bg-muted/5' },
-  { label: 'Em Lavagem/Serviço', icon: Wrench, color: 'border-orange-500/30 bg-orange-500/5' },
-  { label: 'Pronto para Entrega', icon: PackageCheck, color: 'border-emerald-500/30 bg-emerald-500/5' },
-  { label: 'Entregue', icon: RefreshCw, color: 'border-primary/30 bg-primary/5' },
+  { label: 'Na Fila', icon: Clock, color: 'border-muted-foreground/30 bg-muted/5 text-muted-foreground' },
+  { label: 'Em Lavagem/Serviço', icon: Wrench, color: 'border-orange-500/30 bg-orange-500/5 text-orange-500' },
+  { label: 'Pronto para Entrega', icon: PackageCheck, color: 'border-emerald-500/30 bg-emerald-500/5 text-emerald-500' },
+  { label: 'Entregue', icon: RefreshCw, color: 'border-primary/30 bg-primary/5 text-primary' },
 ];
 
 export default function FlowPage() {
@@ -86,7 +87,7 @@ export default function FlowPage() {
         <div className="flex-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 overflow-x-auto pb-6">
           {STATUS_COLUMNS.map((col) => (
             <div key={col.label} className="flex flex-col gap-4 min-w-[280px]">
-              <div className={cn("flex items-center justify-between p-3 rounded-xl border font-bold", col.color)}>
+              <div className={cn("flex items-center justify-between p-3 rounded-xl border font-bold shadow-sm", col.color)}>
                 <div className="flex items-center gap-2">
                   <col.icon className="h-5 w-5" />
                   {col.label}
@@ -133,7 +134,7 @@ export default function FlowPage() {
                                 onClick={() => handleWhatsAppNotify(vehicle)}
                                 disabled={loadingMsg === vehicle.id}
                                >
-                                 <MessageCircle className={`h-4 w-4 ${loadingMsg === vehicle.id ? 'animate-pulse' : ''}`} />
+                                 <MessageCircle className={cn("h-4 w-4", loadingMsg === vehicle.id && "animate-pulse")} />
                                </Button>
                              )}
                              {col.label !== 'Entregue' && (

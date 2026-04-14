@@ -21,9 +21,9 @@ import {
   XAxis, 
   YAxis, 
   CartesianGrid, 
-  Tooltip, 
   ResponsiveContainer 
 } from 'recharts';
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 
 function KPICard({ title, value, icon: Icon, color, trend }: { title: string, value: string, icon: any, color: string, trend?: string }) {
   return (
@@ -53,10 +53,17 @@ const CHART_DATA = [
   { name: 'Sáb', val: 3500 },
 ];
 
+const chartConfig = {
+  val: {
+    label: "Faturamento",
+    color: "hsl(var(--primary))",
+  },
+};
+
 export default function DashboardPage() {
   const totalInYard = MOCK_VEHICLES.filter(v => v.status !== 'Entregue').length;
   const inProgress = MOCK_VEHICLES.filter(v => v.status === 'Em Lavagem/Serviço').length;
-  const dailyRevenue = 1250.00; // Mock revenue
+  const dailyRevenue = 1250.00;
 
   return (
     <AppLayout>
@@ -105,32 +112,27 @@ export default function DashboardPage() {
           {/* Revenue Chart */}
           <Card className="lg:col-span-2 bg-card border-border overflow-hidden">
             <CardHeader>
-              <CardTitle className="font-headline flex items-center gap-2">
-                Faturamento Semanal
-              </CardTitle>
+              <CardTitle className="font-headline text-xl">Faturamento Semanal</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="h-[300px] w-full">
+              <ChartContainer config={chartConfig} className="h-[300px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={CHART_DATA}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1f2937" />
                     <XAxis dataKey="name" stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
                     <YAxis stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
-                    <Tooltip 
-                      contentStyle={{ backgroundColor: '#161C24', border: '1px solid #1f2937', borderRadius: '8px' }}
-                      itemStyle={{ color: '#0F7EFF' }}
-                    />
-                    <Bar dataKey="val" fill="#0F7EFF" radius={[4, 4, 0, 0]} />
+                    <ChartTooltip content={<ChartTooltipContent />} />
+                    <Bar dataKey="val" fill="var(--color-val)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
+              </ChartContainer>
             </CardContent>
           </Card>
 
           {/* Recent Entries */}
           <Card className="bg-card border-border">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="font-headline">Últimas Entradas</CardTitle>
+              <CardTitle className="font-headline text-xl">Últimas Entradas</CardTitle>
               <Badge variant="secondary" className="font-normal cursor-pointer hover:bg-secondary/80">Ver tudo</Badge>
             </CardHeader>
             <CardContent className="space-y-4">

@@ -3,11 +3,12 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Building2, Phone, Upload, ArrowRight, ChevronRight, Check } from 'lucide-react';
+import { Building2, Phone, Upload, Check, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 export default function OnboardingPage() {
@@ -89,9 +90,14 @@ export default function OnboardingPage() {
                   <Check className="mr-2 h-6 w-6" />
                   Finalizar Configuração
                 </Button>
-                <Button variant="ghost" onClick={() => setStep(1)} className="text-muted-foreground hover:text-foreground">
-                  Voltar para o passo anterior
-                </Button>
+                <div className="flex flex-col gap-2">
+                  <Button variant="outline" onClick={handleFinish} className="w-full h-12 font-bold rounded-xl">
+                    Pular esta etapa (Logo opcional)
+                  </Button>
+                  <Button variant="ghost" onClick={() => setStep(1)} className="text-muted-foreground hover:text-foreground">
+                    Voltar para o passo anterior
+                  </Button>
+                </div>
               </div>
             </div>
           )}
