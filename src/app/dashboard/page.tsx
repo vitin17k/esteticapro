@@ -1,0 +1,159 @@
+
+"use client"
+
+import React from 'react';
+import { AppLayout } from '@/components/layout/app-layout';
+import { 
+  TrendingUp, 
+  Car, 
+  Clock, 
+  CheckCircle2, 
+  Wallet,
+  ArrowUpRight
+} from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { MOCK_VEHICLES } from '@/lib/mock-data';
+import { 
+  BarChart, 
+  Bar, 
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip, 
+  ResponsiveContainer 
+} from 'recharts';
+
+const CHART_DATA = [
+  { name: 'Seg', val: 1200 },
+  { name: 'Ter', val: 1900 },
+  { name: 'Qua', val: 1500 },
+  { name: 'Qui', val: 2100 },
+  { name: 'Sex', val: 2800 },
+  { name: 'Sáb', val: 3500 },
+];
+
+export default function DashboardPage() {
+  const totalInYard = MOCK_VEHICLES.filter(v => v.status !== 'Entregue').length;
+  const inProgress = MOCK_VEHICLES.filter(v => v.status === 'Em Lavagem/Serviço').length;
+  const dailyRevenue = 1250.00; // Mock revenue
+
+  return (
+    <AppLayout>
+      <div className="space-y-8">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="font-headline text-3xl font-bold">Olá, Admin! 👋</h1>
+            <p className="text-muted-foreground">Aqui está o resumo do seu pátio hoje.</p>
+          </div>
+          <Badge variant="outline" className="w-fit text-accent border-accent/30 py-1 px-3 bg-accent/5">
+            <TrendingUp className="mr-1 h-4 w-4" />
+            Movimentação: +12% vs ontem
+          </Badge>
+        </div>
+
+        {/* KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <KPICard 
+            title="Faturamento Dia" 
+            value={`R$ ${dailyRevenue.toFixed(2)}`} 
+            icon={Wallet} 
+            color="text-accent" 
+            trend="+R$ 200,00"
+          />
+          <KPICard 
+            title="Carros no Pátio" 
+            value={totalInYard.toString()} 
+            icon={Car} 
+            color="text-primary" 
+          />
+          <KPICard 
+            title="Em Serviço" 
+            value={inProgress.toString()} 
+            icon={Clock} 
+            color="text-orange-400" 
+          />
+          <KPICard 
+            title="Prontos" 
+            value={MOCK_VEHICLES.filter(v => v.status === 'Pronto para Entrega').length.toString()} 
+            icon={CheckCircle2} 
+            color="text-emerald-400" 
+          />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Revenue Chart */}
+          <Card className="lg:col-span-2 bg-card border-border overflow-hidden">
+            <CardHeader>
+              <CardTitle className="font-headline flex items-center gap-2">
+                Faturamento Semanal
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="h-[300px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={CHART_DATA}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1f2937" />
+                    <XAxis dataKey="name" stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
+                    <YAxis stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
+                    <Tooltip 
+                      contentStyle={{ backgroundColor: '#161C24', border: '1px solid #1f2937', borderRadius: '8px' }}
+                      itemStyle={{ color: '#0F7EFF' }}
+                    />
+                    <Bar dataKey="val" fill="#0F7EFF" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Recent Entries */}
+          <Card className="bg-card border-border">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="font-headline">Últimas Entradas</CardTitle>
+              <Badge variant="secondary" className="font-normal cursor-pointer hover:bg-secondary/80">Ver tudo</Badge>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {MOCK_VEHICLES.slice(0, 4).map((v) => (
+                <div key={v.id} className="flex items-center justify-between p-3 rounded-xl bg-secondary/20 border border-border/50 hover:bg-secondary/40 transition-colors">
+                  <div className="flex gap-3 items-center">
+                    <div className="bg-primary/10 p-2 rounded-lg">
+                      <Car className="h-5 w-5 text-primary" />
+                    </div>
+                    <div>
+                      <p className="font-bold leading-none">{v.model}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{v.plate} • {v.category}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs text-muted-foreground">{new Date(v.entryDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                    <ArrowUpRight className="h-4 w-4 ml-auto text-primary opacity-50" />
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </AppLayout>
+  );
+}
+
+function KPICard({ title, value, icon: Icon, color, trend }: { title: string, value: string, icon: any, color: string, trend?: string }) {
+  return (
+    <Card className="bg-card border-border shadow-md hover:shadow-lg transition-shadow">
+      <CardContent className="p-6">
+        <div className="flex items-start justify-between mb-4">
+          <div className={cn("p-2 rounded-xl bg-muted", color.replace('text', 'bg').replace('400', '10'))}>
+            <Icon className={cn("h-6 w-6", color)} />
+          </div>
+          {trend && <span className="text-[10px] font-bold text-accent px-1.5 py-0.5 rounded bg-accent/10">{trend}</span>}
+        </div>
+        <div>
+          <p className="text-sm font-medium text-muted-foreground mb-1">{title}</p>
+          <p className="text-3xl font-headline font-bold">{value}</p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
