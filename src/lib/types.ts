@@ -3,6 +3,8 @@ export type VehicleStatus = 'Na Fila' | 'Em Lavagem/Serviço' | 'Pronto para Ent
 
 export type VehicleCategory = 'Hatch' | 'Sedan' | 'SUV' | 'Caminhonete' | 'Moto';
 
+export type PaymentMethod = 'Espécie' | 'Pix' | 'Crédito' | 'Débito';
+
 export interface ServiceType {
   id: string;
   name: string;
@@ -27,6 +29,7 @@ export interface VehicleEntry {
   status: VehicleStatus;
   entryDate: string;
   damages: Damage[];
+  paymentMethod?: PaymentMethod;
 }
 
 export interface Employee {

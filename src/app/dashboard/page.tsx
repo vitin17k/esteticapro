@@ -174,7 +174,14 @@ export default function DashboardPage() {
                     </div>
                     <div>
                       <p className="font-bold leading-none">{v.model}</p>
-                      <p className="text-[10px] text-muted-foreground mt-1 uppercase font-bold tracking-wider">{v.status}</p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">{v.status}</p>
+                        {v.paymentMethod && (
+                          <Badge variant="outline" className="text-[8px] h-3 px-1 border-accent/30 text-accent/70 leading-none">
+                            {v.paymentMethod}
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <div className="text-right">

@@ -12,17 +12,27 @@ import {
   Clock,
   Wrench,
   PackageCheck,
-  Trash2
+  Trash2,
+  Wallet,
+  Check
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { VehicleEntry, VehicleStatus } from '@/lib/types';
+import { VehicleEntry, VehicleStatus, PaymentMethod } from '@/lib/types';
 import { generateCarReadyWhatsAppMessage } from '@/ai/flows/car-ready-whatsapp-message-generation';
 import { useToast } from '@/hooks/use-toast';
 import { useData } from '@/context/data-context';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription
+} from "@/components/ui/dialog";
 
 const STATUS_COLUMNS: { label: VehicleStatus, icon: any, color: string }[] = [
   { label: 'Na Fila', icon: Clock, color: 'border-muted-foreground/30 bg-muted/5 text-muted-foreground' },
@@ -31,13 +41,18 @@ const STATUS_COLUMNS: { label: VehicleStatus, icon: any, color: string }[] = [
   { label: 'Entregue', icon: RefreshCw, color: 'border-primary/30 bg-primary/5 text-primary' },
 ];
 
+const PAYMENT_METHODS: PaymentMethod[] = ['Espécie', 'Pix', 'Crédito', 'Débito'];
+
 export default function FlowPage() {
   const { toast } = useToast();
   const { vehicles, updateVehicle, deleteVehicle } = useData();
   const [searchTerm, setSearchTerm] = useState('');
   const [loadingMsg, setLoadingMsg] = useState<string | null>(null);
+  
+  // Estados para o modal de pagamento
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
 
-  // Otimização: Memoização da busca para evitar filtros pesados no render principal
   const filteredVehicles = useMemo(() => {
     return vehicles.filter(v => 
       v.plate.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -47,11 +62,32 @@ export default function FlowPage() {
   }, [vehicles, searchTerm]);
 
   const moveVehicle = (id: string, newStatus: VehicleStatus) => {
+    if (newStatus === 'Entregue') {
+      setSelectedVehicleId(id);
+      setPaymentModalOpen(true);
+      return;
+    }
+    
     updateVehicle(id, { status: newStatus });
     toast({
       title: "Status Atualizado",
       description: `Veículo movido para ${newStatus}`,
     });
+  };
+
+  const handleFinalizeDelivery = (method: PaymentMethod) => {
+    if (selectedVehicleId) {
+      updateVehicle(selectedVehicleId, { 
+        status: 'Entregue',
+        paymentMethod: method 
+      });
+      toast({
+        title: "Veículo Entregue",
+        description: `Pagamento registrado via ${method}`,
+      });
+      setPaymentModalOpen(false);
+      setSelectedVehicleId(null);
+    }
   };
 
   const handleWhatsAppNotify = async (vehicle: VehicleEntry) => {
@@ -142,7 +178,14 @@ export default function FlowPage() {
                         </div>
 
                         <div className="pt-2 border-t border-border flex items-center justify-between">
-                          <p className="text-sm font-bold text-accent">R$ {vehicle.value.toFixed(2)}</p>
+                          <div>
+                            <p className="text-sm font-bold text-accent">R$ {vehicle.value.toFixed(2)}</p>
+                            {vehicle.paymentMethod && (
+                              <Badge variant="outline" className="text-[9px] h-4 px-1 border-primary/30 text-primary/70">
+                                {vehicle.paymentMethod}
+                              </Badge>
+                            )}
+                          </div>
                           <div className="flex gap-2">
                              {col.label === 'Pronto para Entrega' && (
                                <Button 
@@ -184,6 +227,40 @@ export default function FlowPage() {
           ))}
         </div>
       </div>
+
+      {/* Modal de Pagamento */}
+      <Dialog open={paymentModalOpen} onOpenChange={setPaymentModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wallet className="h-5 w-5 text-primary" />
+              Finalizar Entrega
+            </DialogTitle>
+            <DialogDescription>
+              Selecione a forma de pagamento utilizada pelo cliente.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="grid grid-cols-2 gap-3 py-4">
+            {PAYMENT_METHODS.map((method) => (
+              <Button
+                key={method}
+                variant="outline"
+                className="h-16 flex flex-col gap-1 font-bold hover:border-primary hover:text-primary transition-all rounded-xl"
+                onClick={() => handleFinalizeDelivery(method)}
+              >
+                {method}
+              </Button>
+            ))}
+          </div>
+
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPaymentModalOpen(false)}>
+              Cancelar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }
