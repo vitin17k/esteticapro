@@ -1,7 +1,7 @@
 
 "use client"
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import { AppLayout } from '@/components/layout/app-layout';
 import { 
   TrendingUp, 
@@ -9,7 +9,8 @@ import {
   Clock, 
   CheckCircle2, 
   Wallet,
-  ArrowUpRight
+  ArrowUpRight,
+  Users
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -44,15 +45,6 @@ function KPICard({ title, value, icon: Icon, color, trend }: { title: string, va
   );
 }
 
-const CHART_DATA = [
-  { name: 'Seg', val: 1200 },
-  { name: 'Ter', val: 1900 },
-  { name: 'Qua', val: 1500 },
-  { name: 'Qui', val: 2100 },
-  { name: 'Sex', val: 2800 },
-  { name: 'Sáb', val: 3500 },
-];
-
 const chartConfig = {
   val: {
     label: "Faturamento",
@@ -61,77 +53,100 @@ const chartConfig = {
 };
 
 export default function DashboardPage() {
-  const { vehicles } = useData();
+  const { vehicles, employees } = useData();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   
-  // Otimização: Memoização dos cálculos para evitar re-calculo em cada render
   const stats = useMemo(() => {
     const totalInYard = vehicles.filter(v => v.status !== 'Entregue').length;
     const inProgress = vehicles.filter(v => v.status === 'Em Lavagem/Serviço').length;
     const ready = vehicles.filter(v => v.status === 'Pronto para Entrega').length;
-    const delivered = vehicles.filter(v => v.status === 'Entregue');
-    const dailyRevenue = delivered.reduce((acc, curr) => acc + curr.value, 0) || 1250;
     
+    // Faturamento baseado apenas em veículos entregues
+    const deliveredVehicles = vehicles.filter(v => v.status === 'Entregue');
+    const dailyRevenue = deliveredVehicles.reduce((acc, curr) => acc + curr.value, 0);
+    
+    // Presença de funcionários hoje
+    const today = new Date().toISOString().split('T')[0];
+    const presentEmployees = employees.filter(e => e.attendance.includes(today)).length;
+    
+    // Dados simulados para o gráfico baseados no faturamento real + histórico estático
+    const chartData = [
+      { name: 'Seg', val: 1200 },
+      { name: 'Ter', val: 1900 },
+      { name: 'Qua', val: 1500 },
+      { name: 'Qui', val: 2100 },
+      { name: 'Hoje', val: dailyRevenue || 1000 },
+    ];
+
     return {
       totalInYard,
       inProgress,
       ready,
       dailyRevenue,
+      presentEmployees,
+      chartData,
       lastEntries: vehicles.slice(0, 5)
     };
-  }, [vehicles]);
+  }, [vehicles, employees]);
+
+  if (!mounted) return null;
 
   return (
     <AppLayout>
       <div className="space-y-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="font-headline text-3xl font-bold">Olá, Admin! 👋</h1>
-            <p className="text-muted-foreground">Aqui está o resumo do seu pátio hoje.</p>
+            <h1 className="font-headline text-3xl font-bold">Painel de Controle 📊</h1>
+            <p className="text-muted-foreground">Visão geral do seu negócio em tempo real.</p>
           </div>
           <Badge variant="outline" className="w-fit text-accent border-accent/30 py-1 px-3 bg-accent/5">
             <TrendingUp className="mr-1 h-4 w-4" />
-            Movimentação: +12% vs ontem
+            Operação Ativa
           </Badge>
         </div>
 
         {/* KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <KPICard 
-            title="Faturamento Dia" 
-            value={`R$ ${stats.dailyRevenue.toFixed(2)}`} 
+            title="Faturamento (Entregues)" 
+            value={`R$ ${stats.dailyRevenue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} 
             icon={Wallet} 
             color="text-accent" 
-            trend="+R$ 200,00"
+            trend="Total do dia"
           />
           <KPICard 
-            title="Carros no Pátio" 
+            title="Veículos no Pátio" 
             value={stats.totalInYard.toString()} 
             icon={Car} 
             color="text-primary" 
           />
           <KPICard 
-            title="Em Serviço" 
-            value={stats.inProgress.toString()} 
-            icon={Clock} 
-            color="text-orange-400" 
-          />
-          <KPICard 
-            title="Prontos" 
+            title="Prontos p/ Entrega" 
             value={stats.ready.toString()} 
             icon={CheckCircle2} 
             color="text-emerald-400" 
+          />
+          <KPICard 
+            title="Equipe Presente" 
+            value={`${stats.presentEmployees}/${employees.length}`} 
+            icon={Users} 
+            color="text-orange-400" 
           />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <Card className="lg:col-span-2 bg-card border-border overflow-hidden">
             <CardHeader>
-              <CardTitle className="font-headline text-xl">Faturamento Semanal</CardTitle>
+              <CardTitle className="font-headline text-xl">Desempenho Semanal</CardTitle>
             </CardHeader>
             <CardContent>
               <ChartContainer config={chartConfig} className="h-[300px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={CHART_DATA}>
+                  <BarChart data={stats.chartData}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1f2937" />
                     <XAxis dataKey="name" stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
                     <YAxis stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
@@ -145,27 +160,34 @@ export default function DashboardPage() {
 
           <Card className="bg-card border-border">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="font-headline text-xl">Últimas Entradas</CardTitle>
+              <CardTitle className="font-headline text-xl">Últimas Atividades</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {stats.lastEntries.map((v) => (
                 <div key={v.id} className="flex items-center justify-between p-3 rounded-xl bg-secondary/20 border border-border/50 hover:bg-secondary/40 transition-colors">
                   <div className="flex gap-3 items-center">
-                    <div className="bg-primary/10 p-2 rounded-lg">
-                      <Car className="h-5 w-5 text-primary" />
+                    <div className={cn(
+                      "p-2 rounded-lg",
+                      v.status === 'Entregue' ? "bg-emerald-500/10 text-emerald-400" : "bg-primary/10 text-primary"
+                    )}>
+                      <Car className="h-5 w-5" />
                     </div>
                     <div>
                       <p className="font-bold leading-none">{v.model}</p>
-                      <p className="text-xs text-muted-foreground mt-1">{v.plate} • {v.category}</p>
+                      <p className="text-[10px] text-muted-foreground mt-1 uppercase font-bold tracking-wider">{v.status}</p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs text-muted-foreground">{new Date(v.entryDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
-                    <ArrowUpRight className="h-4 w-4 ml-auto text-primary opacity-50" />
+                    <p className="text-xs font-bold">R$ {v.value.toFixed(0)}</p>
+                    <ArrowUpRight className="h-3 w-3 ml-auto text-muted-foreground opacity-50" />
                   </div>
                 </div>
               ))}
-              {stats.lastEntries.length === 0 && <p className="text-center text-muted-foreground py-10">Nenhum veículo no momento.</p>}
+              {stats.lastEntries.length === 0 && (
+                <div className="text-center py-10">
+                  <p className="text-sm text-muted-foreground">Sem movimentações recentes.</p>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
