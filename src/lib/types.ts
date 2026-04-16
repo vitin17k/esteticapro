@@ -24,23 +24,28 @@ export interface VehicleEntry {
   make: string;
   model: string;
   category: VehicleCategory;
-  services: string[]; // IDs or names of services
+  services: string[]; 
   value: number;
   status: VehicleStatus;
   entryDate: string;
+  lastStatusUpdate: string;
   damages: Damage[];
   paymentMethod?: PaymentMethod;
+  observations?: string;
+  responsibleId?: string;
 }
 
 export interface Employee {
   id: string;
   name: string;
   role: string;
-  attendance: string[]; // ISO Dates
+  attendance: string[]; 
+  servicesCompleted?: number;
 }
 
 export interface CompanySettings {
   name: string;
   phone: string;
   logo?: string;
+  primaryColor?: string;
 }

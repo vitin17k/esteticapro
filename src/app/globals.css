@@ -5,31 +5,26 @@
 
 @layer base {
   :root {
-    --background: 215 24% 11%;
+    --background: 222 47% 4%;
     --foreground: 210 40% 98%;
-    --card: 215 24% 13%;
+    --card: 222 47% 7%;
     --card-foreground: 210 40% 98%;
-    --popover: 215 24% 11%;
+    --popover: 222 47% 4%;
     --popover-foreground: 210 40% 98%;
-    --primary: 212 100% 53%;
+    --primary: 217 91% 60%;
     --primary-foreground: 210 40% 98%;
-    --secondary: 215 24% 20%;
+    --secondary: 222 47% 12%;
     --secondary-foreground: 210 40% 98%;
-    --muted: 215 24% 20%;
-    --muted-foreground: 215 16% 70%;
-    --accent: 180 77% 60%;
-    --accent-foreground: 215 24% 11%;
+    --muted: 222 47% 12%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 180 100% 50%;
+    --accent-foreground: 222 47% 4%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
-    --border: 215 24% 20%;
-    --input: 215 24% 20%;
-    --ring: 212 100% 53%;
-    --radius: 0.75rem;
-    --chart-1: 212 100% 53%;
-    --chart-2: 180 77% 60%;
-    --chart-3: 215 24% 40%;
-    --chart-4: 215 24% 60%;
-    --chart-5: 215 24% 80%;
+    --border: 222 47% 12%;
+    --input: 222 47% 12%;
+    --ring: 217 91% 60%;
+    --radius: 1rem;
   }
 }
 
@@ -43,10 +38,27 @@
   }
 }
 
+.glass-card {
+  @apply bg-card/60 backdrop-blur-xl border border-white/5 shadow-2xl;
+}
+
 .font-headline {
   font-family: 'Space Grotesk', sans-serif;
 }
 
 .font-body {
   font-family: 'Inter', sans-serif;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-primary/20 rounded-full hover:bg-primary/40 transition-colors;
 }

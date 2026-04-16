@@ -10,6 +10,8 @@ import {
   ListChecks, 
   AlertTriangle,
   Save,
+  ChevronRight,
+  ClipboardList
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,6 +26,7 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useData } from '@/context/data-context';
 import { VehicleCategory } from '@/lib/types';
@@ -33,7 +36,7 @@ const DAMAGE_PARTS = [
   'Porta Traseira Esq.', 'Para-lama Dianteiro Esq.', 'Para-lama Traseiro Esq.',
   'Porta Dianteira Dir.', 'Porta Traseira Dir.', 'Para-lama Dianteiro Dir.',
   'Para-lama Traseiro Dir.', 'Tampa Porta-malas', 'Para-choque Traseiro',
-  'Roda Dianteira Esq.', 'Roda Traseira Esq.', 'Interior', 'Parabrisa'
+  'Interior', 'Parabrisa'
 ];
 
 export default function NewVehiclePage() {
@@ -56,12 +59,6 @@ export default function NewVehiclePage() {
     });
   };
 
-  const toggleDamage = (part: string) => {
-    setDamages(prev => 
-      prev.includes(part) ? prev.filter(p => p !== part) : [...prev, part]
-    );
-  };
-
   const handleSave = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
@@ -78,155 +75,170 @@ export default function NewVehiclePage() {
       value: parseFloat(formData.get('price') as string) || totalValue,
       status: 'Na Fila' as const,
       entryDate: new Date().toISOString(),
+      lastStatusUpdate: new Date().toISOString(),
       damages: damages.map(d => ({ part: d, type: 'Avaria registrada' })),
+      observations: formData.get('observations') as string,
     };
 
     addVehicle(newVehicle);
-    
-    toast({
-      title: "Veículo Cadastrado!",
-      description: `${newVehicle.model} entrou na fila.`,
-    });
+    toast({ title: "Check-in Realizado", description: "Veículo entrou no fluxo com sucesso." });
     router.push('/flow');
   };
 
   return (
     <AppLayout>
-      <div className="max-w-4xl mx-auto space-y-8">
-        <header>
-          <h1 className="font-headline text-3xl font-bold">Nova Entrada</h1>
-          <p className="text-muted-foreground">Cadastre um novo veículo e defina os serviços.</p>
+      <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
+        <header className="flex items-center justify-between">
+          <div>
+            <h1 className="font-headline text-4xl font-bold tracking-tight">Check-in de <span className="text-primary">Entrada</span></h1>
+            <p className="text-muted-foreground text-lg">Iniciando um novo ciclo de cuidado automotivo.</p>
+          </div>
+          <ClipboardList className="h-10 w-10 text-primary opacity-20" />
         </header>
 
-        <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="space-y-6">
-            <Card className="bg-card border-border">
+        <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* Dados e Cliente */}
+          <div className="lg:col-span-4 space-y-6">
+            <Card className="glass-card">
               <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2">
+                <CardTitle className="text-lg flex items-center gap-3">
                   <User className="h-5 w-5 text-primary" />
-                  Dados do Cliente
+                  Cliente
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="clientName">Nome Completo</Label>
-                  <Input id="clientName" name="clientName" placeholder="Ex: João Silva" required />
+                  <Label htmlFor="clientName" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Nome Completo</Label>
+                  <Input id="clientName" name="clientName" placeholder="Ex: Ricardo Santos" required className="bg-secondary/30 h-12 rounded-xl" />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="clientPhone">WhatsApp</Label>
-                  <Input id="clientPhone" name="clientPhone" placeholder="(11) 99999-9999" required />
+                  <Label htmlFor="clientPhone" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">WhatsApp</Label>
+                  <Input id="clientPhone" name="clientPhone" placeholder="(11) 98888-7777" required className="bg-secondary/30 h-12 rounded-xl" />
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="bg-card border-border">
+            <Card className="glass-card">
               <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2">
+                <CardTitle className="text-lg flex items-center gap-3">
                   <Car className="h-5 w-5 text-primary" />
-                  Dados do Veículo
+                  Veículo
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="plate" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Placa</Label>
+                  <Input id="plate" name="plate" placeholder="MER-COSUL" required className="bg-secondary/30 h-12 rounded-xl uppercase font-black tracking-widest text-xl text-center" />
+                </div>
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2 col-span-2">
-                    <Label htmlFor="plate">Placa</Label>
-                    <Input id="plate" name="plate" placeholder="ABC-1234" required className="uppercase font-bold tracking-widest" />
+                  <div className="space-y-2">
+                    <Label htmlFor="make" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Marca</Label>
+                    <Input id="make" name="make" placeholder="Ex: BMW" required className="bg-secondary/30" />
                   </div>
-                  <div className="space-y-2 col-span-2 sm:col-span-1">
-                    <Label htmlFor="make">Marca</Label>
-                    <Input id="make" name="make" placeholder="Ex: Toyota" required />
+                  <div className="space-y-2">
+                    <Label htmlFor="model" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Modelo</Label>
+                    <Input id="model" name="model" placeholder="Ex: 320i" required className="bg-secondary/30" />
                   </div>
-                  <div className="space-y-2 col-span-2 sm:col-span-1">
-                    <Label htmlFor="model">Modelo</Label>
-                    <Input id="model" name="model" placeholder="Ex: Corolla" required />
-                  </div>
-                  <div className="space-y-2 col-span-2">
-                    <Label htmlFor="category">Categoria</Label>
-                    <Select name="category" required>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Hatch">Hatch</SelectItem>
-                        <SelectItem value="Sedan">Sedan</SelectItem>
-                        <SelectItem value="SUV">SUV</SelectItem>
-                        <SelectItem value="Caminhonete">Caminhonete</SelectItem>
-                        <SelectItem value="Moto">Moto</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="category" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Categoria</Label>
+                  <Select name="category" required>
+                    <SelectTrigger className="bg-secondary/30 h-12 rounded-xl">
+                      <SelectValue placeholder="Selecione o porte" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Hatch">Hatch</SelectItem>
+                      <SelectItem value="Sedan">Sedan</SelectItem>
+                      <SelectItem value="SUV">SUV</SelectItem>
+                      <SelectItem value="Caminhonete">Caminhonete</SelectItem>
+                      <SelectItem value="Moto">Moto</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          <div className="space-y-6">
-            <Card className="bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <ListChecks className="h-5 w-5 text-primary" />
-                    Serviços
-                  </div>
-                  <Badge variant="outline" className="text-accent border-accent">Total: R$ {totalValue.toFixed(2)}</Badge>
+          {/* Serviços e Avarias */}
+          <div className="lg:col-span-8 space-y-6">
+            <Card className="glass-card">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="text-lg flex items-center gap-3">
+                  <ListChecks className="h-5 w-5 text-primary" />
+                  Seleção de Serviços
                 </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex flex-wrap gap-2">
-                  {services.map(service => (
-                    <Badge 
-                      key={service.id} 
-                      variant={selectedServices.includes(service.name) ? 'default' : 'outline'}
-                      className="cursor-pointer py-2 px-3 text-xs"
-                      onClick={() => toggleService(service.name, service.price)}
-                    >
-                      {service.name}
-                    </Badge>
-                  ))}
+                <div className="text-right">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total Previsto</p>
+                  <p className="text-2xl font-black text-accent">R$ {totalValue.toFixed(2)}</p>
                 </div>
-                <div className="pt-2">
-                  <Label htmlFor="price">Ajustar Valor Final (R$)</Label>
-                  <Input 
-                    id="price" 
-                    name="price" 
-                    type="number" 
-                    placeholder="0,00" 
-                    className="text-xl font-bold h-12"
-                    defaultValue={totalValue || ''}
-                    key={totalValue}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5 text-amber-400" />
-                  Checklist de Avarias
-                </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 h-40 overflow-y-auto pr-2 border border-border rounded-lg p-3 bg-background/50">
-                  {DAMAGE_PARTS.map(part => (
-                    <div key={part} className="flex items-center space-x-2">
-                      <Checkbox 
-                        id={`damage-${part}`} 
-                        checked={damages.includes(part)}
-                        onCheckedChange={() => toggleDamage(part)}
-                      />
-                      <label htmlFor={`damage-${part}`} className="text-xs font-medium cursor-pointer">
-                        {part}
-                      </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {services.map(service => (
+                    <div 
+                      key={service.id} 
+                      onClick={() => toggleService(service.name, service.price)}
+                      className={cn(
+                        "p-4 rounded-2xl border transition-all cursor-pointer group flex flex-col justify-between h-24",
+                        selectedServices.includes(service.name) 
+                          ? "bg-primary border-primary shadow-lg shadow-primary/20" 
+                          : "bg-secondary/20 border-white/5 hover:border-primary/50"
+                      )}
+                    >
+                      <span className={cn("font-bold text-sm", selectedServices.includes(service.name) ? "text-white" : "text-foreground")}>{service.name}</span>
+                      <span className={cn("text-[10px] font-black", selectedServices.includes(service.name) ? "text-white/80" : "text-muted-foreground")}>R$ {service.price.toFixed(2)}</span>
                     </div>
                   ))}
                 </div>
+                <div className="mt-6 p-4 rounded-2xl bg-primary/5 border border-primary/10">
+                   <Label htmlFor="price" className="text-[10px] font-black uppercase tracking-widest text-primary mb-2 block">Ajuste de Valor Final</Label>
+                   <Input id="price" name="price" type="number" placeholder={totalValue.toString()} className="bg-transparent border-none text-3xl font-black p-0 h-auto focus-visible:ring-0" />
+                </div>
               </CardContent>
             </Card>
 
-            <Button type="submit" className="w-full h-14 bg-primary text-white font-bold text-lg rounded-xl shadow-lg shadow-primary/20">
-              <Save className="mr-2 h-6 w-6" />
-              Salvar e Entrar no Fluxo
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <Card className="glass-card">
+                <CardHeader>
+                  <CardTitle className="text-lg flex items-center gap-3">
+                    <AlertTriangle className="h-5 w-5 text-amber-500" />
+                    Checklist Avarias
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-2 custom-scrollbar">
+                    {DAMAGE_PARTS.map(part => (
+                      <div key={part} className="flex items-center space-x-3 p-2 rounded-xl bg-secondary/20 hover:bg-secondary/40 transition-colors">
+                        <Checkbox 
+                          id={`damage-${part}`} 
+                          checked={damages.includes(part)}
+                          onCheckedChange={() => setDamages(prev => prev.includes(part) ? prev.filter(p => p !== part) : [...prev, part])}
+                        />
+                        <label htmlFor={`damage-${part}`} className="text-[10px] font-black uppercase tracking-wider cursor-pointer flex-1">
+                          {part}
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="glass-card">
+                <CardHeader>
+                  <CardTitle className="text-lg flex items-center gap-3">
+                    <ClipboardList className="h-5 w-5 text-muted-foreground" />
+                    Observações
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Textarea name="observations" placeholder="Relate itens deixados no veículo ou solicitações especiais..." className="bg-secondary/30 min-h-[120px] rounded-xl border-white/5" />
+                </CardContent>
+              </Card>
+            </div>
+
+            <Button type="submit" className="w-full h-16 bg-primary hover:bg-primary/90 text-white font-black text-xl rounded-2xl shadow-xl shadow-primary/20 group transition-all">
+              Salvar e Iniciar Ciclo
+              <ChevronRight className="ml-2 h-6 w-6 group-hover:translate-x-2 transition-transform" />
             </Button>
           </div>
         </form>
