@@ -9,13 +9,12 @@ import {
   User, 
   ListChecks, 
   AlertTriangle,
-  Save,
   ChevronRight,
   ClipboardList
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { 
   Select, 
@@ -24,12 +23,12 @@ import {
   SelectTrigger, 
   SelectValue 
 } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useData } from '@/context/data-context';
 import { VehicleCategory } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 const DAMAGE_PARTS = [
   'Capô', 'Para-choque Dianteiro', 'Teto', 'Porta Dianteira Esq.', 
