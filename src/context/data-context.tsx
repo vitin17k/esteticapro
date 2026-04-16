@@ -2,7 +2,7 @@
 "use client"
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { VehicleEntry, Employee, ServiceType, CompanySettings } from '@/lib/types';
+import { VehicleEntry, Employee, ServiceType, CompanySettings, AttendanceRecord } from '@/lib/types';
 import { MOCK_VEHICLES, MOCK_EMPLOYEES, MOCK_COMPANY } from '@/lib/mock-data';
 
 interface DataContextType {
@@ -20,6 +20,8 @@ interface DataContextType {
   updateService: (id: string, updates: Partial<ServiceType>) => void;
   deleteService: (id: string) => void;
   updateCompany: (updates: Partial<CompanySettings>) => void;
+  toggleAttendance: (employeeId: string, date: string) => void;
+  updatePaymentStatus: (employeeId: string, date: string, status: 'Pendente' | 'Pago') => void;
 }
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
@@ -73,6 +75,33 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     setEmployees(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
   const deleteEmployee = (id: string) => setEmployees(prev => prev.filter(e => e.id !== id));
 
+  const toggleAttendance = (employeeId: string, date: string) => {
+    setEmployees(prev => prev.map(e => {
+      if (e.id === employeeId) {
+        const existing = e.attendance.find(a => a.date === date);
+        if (existing) {
+          return { ...e, attendance: e.attendance.filter(a => a.date !== date) };
+        } else {
+          const newRecord: AttendanceRecord = { date, status: 'Presente', paymentStatus: 'Pendente' };
+          return { ...e, attendance: [...e.attendance, newRecord] };
+        }
+      }
+      return e;
+    }));
+  };
+
+  const updatePaymentStatus = (employeeId: string, date: string, status: 'Pendente' | 'Pago') => {
+    setEmployees(prev => prev.map(e => {
+      if (e.id === employeeId) {
+        return {
+          ...e,
+          attendance: e.attendance.map(a => a.date === date ? { ...a, paymentStatus: status } : a)
+        };
+      }
+      return e;
+    }));
+  };
+
   const addService = (s: ServiceType) => setServices(prev => [...prev, s]);
   const updateService = (id: string, updates: Partial<ServiceType>) => 
     setServices(prev => prev.map(s => s.id === id ? { ...s, ...updates } : s));
@@ -86,7 +115,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       addVehicle, updateVehicle, deleteVehicle,
       addEmployee, updateEmployee, deleteEmployee,
       addService, updateService, deleteService,
-      updateCompany
+      updateCompany, toggleAttendance, updatePaymentStatus
     }}>
       {children}
     </DataContext.Provider>

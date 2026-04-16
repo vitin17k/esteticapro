@@ -19,6 +19,7 @@ export const MOCK_VEHICLES: VehicleEntry[] = [
     value: 850,
     status: 'Em Lavagem/Serviço',
     entryDate: new Date().toISOString(),
+    lastStatusUpdate: new Date().toISOString(),
     damages: [{ part: 'Para-choque dianteiro', type: 'Risco leve' }],
   },
   {
@@ -33,6 +34,7 @@ export const MOCK_VEHICLES: VehicleEntry[] = [
     value: 1200,
     status: 'Na Fila',
     entryDate: new Date().toISOString(),
+    lastStatusUpdate: new Date().toISOString(),
     damages: [],
   },
   {
@@ -47,21 +49,8 @@ export const MOCK_VEHICLES: VehicleEntry[] = [
     value: 120,
     status: 'Pronto para Entrega',
     entryDate: new Date().toISOString(),
+    lastStatusUpdate: new Date().toISOString(),
     damages: [{ part: 'Roda traseira esquerda', type: 'Ralado' }],
-  },
-  {
-    id: '4',
-    plate: 'RTS-4433',
-    clientName: 'Ana Clara',
-    clientPhone: '(11) 95544-3322',
-    make: 'Honda',
-    model: 'Civic Type R',
-    category: 'Sedan',
-    services: ['Vitrificação'],
-    value: 2500,
-    status: 'Entregue',
-    entryDate: new Date().toISOString(),
-    damages: [],
   }
 ];
 
@@ -70,12 +59,21 @@ export const MOCK_EMPLOYEES: Employee[] = [
     id: 'e1',
     name: 'Carlos Alberto',
     role: 'Limpador Sênior',
-    attendance: ['2023-10-01', '2023-10-02', '2023-10-04'],
+    dailyRate: 80,
+    attendance: [
+      { date: '2024-03-01', status: 'Presente', paymentStatus: 'Pago' },
+      { date: '2024-03-02', status: 'Presente', paymentStatus: 'Pago' },
+      { date: '2024-03-04', status: 'Presente', paymentStatus: 'Pendente' },
+    ],
   },
   {
     id: 'e2',
     name: 'Fabio Junior',
     role: 'Polidor Especialista',
-    attendance: ['2023-10-01', '2023-10-03', '2023-10-04'],
+    dailyRate: 150,
+    attendance: [
+      { date: '2024-03-01', status: 'Presente', paymentStatus: 'Pago' },
+      { date: '2024-03-03', status: 'Presente', paymentStatus: 'Pendente' },
+    ],
   }
 ];

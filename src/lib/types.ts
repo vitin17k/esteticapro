@@ -35,11 +35,18 @@ export interface VehicleEntry {
   responsibleId?: string;
 }
 
+export interface AttendanceRecord {
+  date: string;
+  status: 'Presente';
+  paymentStatus: 'Pendente' | 'Pago';
+}
+
 export interface Employee {
   id: string;
   name: string;
   role: string;
-  attendance: string[]; 
+  dailyRate: number;
+  attendance: AttendanceRecord[]; 
   servicesCompleted?: number;
 }
 
