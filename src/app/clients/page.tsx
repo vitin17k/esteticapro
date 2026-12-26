@@ -8,7 +8,7 @@ import {Input} from '@/components/ui/input';
 import {Button} from '@/components/ui/button';
 import {Badge} from '@/components/ui/badge';
 import {Search,Car,Users,Calendar,ChevronRight,Phone,History} from 'lucide-react';
-import {balance,dateBR,formatPlate,matchesOrder,money,normalizePlate,paymentState,statusLabel} from '@/lib/order-utils';
+import {phoneKey,balance,dateBR,formatPlate,matchesOrder,money,normalizePlate,paymentState,statusLabel} from '@/lib/order-utils';
 import type {VehicleEntry} from '@/lib/types';
 
 export default function ClientsPage(){
@@ -18,7 +18,7 @@ export default function ClientsPage(){
   const groups=useMemo(()=>{
     const map=new Map<string,{name:string;phone:string;orders:VehicleEntry[]}>();
     for(const order of [...vehicles].sort((a,b)=>b.entryDate.localeCompare(a.entryDate))){
-      const key=order.clientPhone.replace(/\D/g,'')||order.clientName.toLowerCase().trim()||order.id;
+      const key=phoneKey(order.clientPhone)||order.clientName.toLowerCase().trim()||order.id;
       const group=map.get(key)||{name:order.clientName,phone:order.clientPhone,orders:[]};
       group.orders.push(order);map.set(key,group);
     }

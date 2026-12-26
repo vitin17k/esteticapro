@@ -25,6 +25,8 @@ export interface PaymentRecord {
   amount: number;
   method: PaymentMethod;
   date: string;
+  voidedAt?: string;
+  voidReason?: string;
 }
 
 export interface Damage {
@@ -66,6 +68,9 @@ export interface AttendanceRecord {
   date: string;
   status: 'Presente';
   paymentStatus: 'Pendente' | 'Pago';
+  rateSnapshot?: number;
+  legacyRate?: boolean;
+  paidAt?: string;
 }
 
 export interface Employee {
@@ -75,11 +80,17 @@ export interface Employee {
   dailyRate: number;
   attendance: AttendanceRecord[]; 
   servicesCompleted?: number;
+  active?: boolean;
 }
+
+export interface ExpenseRecord { id:string; description:string; category:string; amount:number; date:string; method:PaymentMethod; voidedAt?:string; voidReason?:string }
 
 export interface CompanySettings {
   name: string;
   phone: string;
   logo?: string;
   primaryColor?: string;
+  yardAlerts?: boolean;
+  yardCapacity?: number;
+  expenses?: ExpenseRecord[];
 }

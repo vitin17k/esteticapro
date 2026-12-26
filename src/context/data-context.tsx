@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import type { VehicleEntry, Employee, ServiceType, CompanySettings, AttendanceRecord } from '@/lib/types';
+import type { VehicleEntry, Employee, ServiceType, CompanySettings, AttendanceRecord, ExpenseRecord } from '@/lib/types';
 import { MOCK_COMPANY } from '@/lib/mock-data';
 import { localDemo, supabase } from '@/lib/supabase-client';
 import { Backup, parseBackup, restoreBackup } from '@/lib/backup';
@@ -29,7 +29,7 @@ function validated(data:Workspace): Workspace {
   return {vehicles,employees,services,company};
 }
 interface DataContextType extends Workspace {
-  isLoaded:boolean; authReady:boolean; session:Session|null; cloud:boolean; demo:boolean; isSaving:boolean; error:string; localImportAvailable:boolean;
+  lastSynced: string; isLoaded:boolean; authReady:boolean; session:Session|null; cloud:boolean; demo:boolean; isSaving:boolean; error:string; localImportAvailable:boolean;
   reload:()=>Promise<boolean>;
   signOut:()=>Promise<boolean>;
   importLocal:()=>Promise<boolean>;
@@ -44,6 +44,8 @@ interface DataContextType extends Workspace {
   updateService:(id:string,updates:Partial<ServiceType>)=>Promise<boolean>;
   deleteService:(id:string)=>Promise<boolean>;
   updateCompany:(updates:Partial<CompanySettings>)=>Promise<boolean>;
+  addExpense:(expense:ExpenseRecord)=>Promise<boolean>;
+  voidExpense:(id:string,reason:string)=>Promise<boolean>;
   toggleAttendance:(employeeId:string,date:string)=>Promise<boolean>;
   updatePaymentStatus:(employeeId:string,date:string,status:'Pendente'|'Pago')=>Promise<boolean>;
   payAllAttendance:(employeeId:string)=>Promise<boolean>;
@@ -55,6 +57,7 @@ export function DataProvider({children}:{children:React.ReactNode}) {
   const [isLoaded,setLoaded]=useState(false),[authReady,setAuthReady]=useState(false);
   const [session,setSession]=useState<Session|null>(null);
   const [isSaving,setSaving]=useState(false),[error,setError]=useState('');
+  const [lastSynced,setLastSynced]=useState('');
   const [localImportAvailable,setLocalImportAvailable]=useState(false);
   const current=useRef<SavedWorkspace>({...EMPTY,revision:0});
   const generation=useRef(0), lock=useRef(false), owner=useRef<string|null>(null);
@@ -63,7 +66,7 @@ export function DataProvider({children}:{children:React.ReactNode}) {
 
   function install(row:SavedWorkspace) {
     const safe=validated(row); current.current={...safe,revision:Number(row.revision)};
-    setData(safe);setLoaded(true);synced.current=true;
+    setData(safe);setLoaded(true);synced.current=true;setLastSynced(new Date().toISOString());
   }
   useEffect(()=>{
     if(localDemo){setAuthReady(true);return}
@@ -150,20 +153,22 @@ export function DataProvider({children}:{children:React.ReactNode}) {
   const serviceUpdate=(id:string,f:(s:ServiceType)=>ServiceType)=>save(s=>({...s,services:s.services.map(v=>v.id===id?f(v):v)}));
 
   return <DataContext.Provider value={{
-    ...data, isLoaded, authReady, session, cloud:!!supabase, demo:localDemo, isSaving,error,localImportAvailable,reload:()=>load(owner.current),signOut,importLocal,importBackup,
+    ...data, lastSynced, isLoaded, authReady, session, cloud:!!supabase, demo:localDemo, isSaving,error,localImportAvailable,reload:()=>load(owner.current),signOut,importLocal,importBackup,
     addVehicle:v=>save(s=>({...s,vehicles:[v,...s.vehicles]})),
     updateVehicle:(id,updates,expected)=>save(s=>({...s,vehicles:s.vehicles.map(v=>v.id===id?{...v,...updates}:v)}),expected),
     deleteVehicle:id=>save(s=>({...s,vehicles:s.vehicles.filter(v=>v.id!==id)})),
     addEmployee:e=>save(s=>({...s,employees:[...s.employees,e]})),
-    updateEmployee:(id,updates)=>employeeUpdate(id,e=>({...e,...updates})),
-    deleteEmployee:id=>save(s=>({...s,employees:s.employees.filter(e=>e.id!==id)})),
+    updateEmployee:(id,updates)=>employeeUpdate(id,e=>({...e,...updates,attendance:updates.dailyRate!==undefined&&updates.dailyRate!==e.dailyRate?e.attendance.map(a=>a.rateSnapshot===undefined?{...a,rateSnapshot:e.dailyRate,legacyRate:true}:a):e.attendance})),
+    deleteEmployee:id=>employeeUpdate(id,e=>({...e,active:false})),
     addService:s=>save(d=>({...d,services:[...d.services,s]})),
     updateService:(id,updates)=>serviceUpdate(id,s=>({...s,...updates})),
     deleteService:id=>serviceUpdate(id,s=>({...s,active:false})),
     updateCompany:updates=>save(s=>({...s,company:{...s.company,...updates}})),
-    toggleAttendance:(id,date)=>employeeUpdate(id,e=>({...e,attendance:e.attendance.some(a=>a.date===date)?e.attendance.filter(a=>a.date!==date):[...e.attendance,{date,status:'Presente',paymentStatus:'Pendente'} as AttendanceRecord]})),
-    updatePaymentStatus:(id,date,status)=>employeeUpdate(id,e=>({...e,attendance:e.attendance.map(a=>a.date===date?{...a,paymentStatus:status}:a)})),
-    payAllAttendance:id=>employeeUpdate(id,e=>({...e,attendance:e.attendance.map(a=>({...a,paymentStatus:'Pago'}))})),
+    addExpense:expense=>save(s=>({...s,company:{...s.company,expenses:[expense,...(s.company.expenses||[])]}})),
+    voidExpense:(id,reason)=>save(s=>({...s,company:{...s.company,expenses:(s.company.expenses||[]).map(e=>e.id===id&&!e.voidedAt?{...e,voidedAt:new Date().toISOString(),voidReason:reason}:e)}})),
+    toggleAttendance:(id,date)=>employeeUpdate(id,e=>({...e,attendance:e.attendance.some(a=>a.date===date&&a.paymentStatus==='Pago')||e.active===false?e.attendance:e.attendance.some(a=>a.date===date)?e.attendance.filter(a=>a.date!==date):[...e.attendance,{date,status:'Presente',paymentStatus:'Pendente',rateSnapshot:e.dailyRate} as AttendanceRecord]})),
+    updatePaymentStatus:(id,date,status)=>employeeUpdate(id,e=>({...e,attendance:e.attendance.map(a=>a.date===date&&a.paymentStatus!=='Pago'&&status==='Pago'?{...a,paymentStatus:status,rateSnapshot:a.rateSnapshot??e.dailyRate,legacyRate:a.rateSnapshot===undefined||a.legacyRate,paidAt:new Date().toISOString()}:a)})),
+    payAllAttendance:id=>employeeUpdate(id,e=>({...e,attendance:e.attendance.map(a=>a.paymentStatus==='Pago'?a:{...a,paymentStatus:'Pago',rateSnapshot:a.rateSnapshot??e.dailyRate,legacyRate:a.rateSnapshot===undefined||a.legacyRate,paidAt:new Date().toISOString()})})),
   }}>{children}</DataContext.Provider>;
 }
 export function useData(){const context=useContext(DataContext);if(!context)throw Error('useData must be used within a DataProvider');return context}

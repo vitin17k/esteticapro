@@ -41,3 +41,9 @@ A estrutura, as rotas, o tema escuro, a página comercial, seus preços e as reg
 - **Dados antigos:** a versão local anterior continua intacta. No mesmo navegador em que registrou os dados, abra Ajustes > Importar registros antigos deste navegador após entrar na conta. A importação exige confirmação, substitui o estado da conta, e não apaga o local. Exporte um backup antes de substituir. Ordens antigas não ganham preços individuais inventados.
 - **Backup:** em Ajustes, exporte o JSON periodicamente. Ele não é criptografado e contém dados de clientes; guarde-o em local seguro. Restaurar substitui os dados da conta após validação e confirmação.
 - **Teste local:** somente em desenvolvimento/teste isolado com `NEXT_PUBLIC_ESTETICAPRO_LOCAL_DEMO=true` e sem URL/chave. Em produção sem credenciais de configuração o sistema bloqueia o acesso e mostra a pendência. `npm ci`, `npm run typecheck`, `npm run build`, `node --test tests/orders.test.mjs` (Node 22.18+).
+
+## Versão 3 — operação diária
+
+A versão 3 compacta o painel Hoje, o pátio e a abertura de OS em três etapas, adiciona agenda, caixa por período, despesas canceláveis, comprovante para impressão/PDF e recuperação de senha. A preferência de capacidade do pátio é persistida. Registro de presença novo preserva a diária contratada; registros antigos sem valor histórico continuam identificados como legado. Os pagamentos cancelados permanecem registrados, mas não contam como entrada. O saldo de caixa não é lucro contábil. A foto continua compactada no registro da ordem.
+
+A atualização usa os campos JSON existentes da área de trabalho Supabase, sem recriar tabelas, mudar preços de catálogo ou migrar registros reais. Os novos campos opcionais são compatíveis com backups v2. Não inclui login por colaborador, Storage de fotos dedicado ou pagamentos/WhatsApp automáticos. Teste em ambiente isolado antes de publicar.

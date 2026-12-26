@@ -1,5 +1,6 @@
 import type { VehicleEntry, PaymentRecord, ServiceSnapshot, VehicleStatus } from './types';
 
+export function phoneKey(phone:string){const n=phone.replace(/\D/g,'');return (n.length===12||n.length===13)&&n.startsWith('55')?n.slice(2):n;}
 export const normalizePlate = (plate: string) => plate.toUpperCase().replace(/[^A-Z0-9]/g, '');
 export const validPlate = (plate: string) => /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(normalizePlate(plate));
 export const formatPlate = (plate: string) => {
@@ -11,7 +12,7 @@ export const cents = (value: number) => Math.round(value * 100);
 export const sumServices = (items: ServiceSnapshot[]) => items.reduce((sum, item) => sum + cents(item.price), 0) / 100;
 export const totalFor = (items: ServiceSnapshot[], discount: number) => Math.max(0, cents(sumServices(items)) - cents(discount)) / 100;
 export function paymentsFor(v: VehicleEntry): PaymentRecord[] {
-  if (v.payments) return v.payments;
+  if (v.payments) return v.payments.filter(p=>!p.voidedAt);
   // In the previous version, the delivery action recorded the full payment method.
   if (v.status === 'Entregue' && v.paymentMethod && v.value > 0) return [{
     id: 'legacy-' + v.id, amount: v.value, method: v.paymentMethod,
@@ -34,7 +35,7 @@ export function matchesOrder(v: VehicleEntry, q: string) {
   const digits = q.replace(/\D/g, '');
   return clean([v.plate, v.clientName, v.clientPhone, v.make, v.model, ...v.services].join(' ')).includes(clean(q))
     || normalizePlate(v.plate).includes(normalizePlate(q)) && normalizePlate(q).length >= 3
-    || digits.length >= 3 && !/[a-z]/i.test(q) && v.clientPhone.replace(/\D/g,'').includes(digits);
+    || digits.length >= 3 && !/[a-z]/i.test(q) && phoneKey(v.clientPhone).includes(phoneKey(digits));
 }
 export const historyFor = (vehicles: VehicleEntry[], plate: string) => vehicles.filter(v => normalizePlate(v.plate) === normalizePlate(plate)).sort((a,b) => b.entryDate.localeCompare(a.entryDate));
 export const summaryFor = (v: VehicleEntry) => ['EsteticaPro | Ordem de serviço', 'Veículo: ' + v.plate + ' · ' + v.make + ' ' + v.model, 'Serviços: ' + (v.serviceItems?.map(s => s.name + ' (' + money(s.price) + ')').join(', ') || v.services.join(', ')), 'Desconto: ' + money(v.discount || 0), (v.manualTotal ? 'Total acordado (ajuste manual): ' : 'Total: ') + money(v.value), 'Previsão de entrega: ' + dateBR(v.dueDate)].join('\n');

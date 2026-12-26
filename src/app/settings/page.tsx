@@ -43,7 +43,8 @@ export default function SettingsPage() {
     const file=e.target.files?.[0];e.target.value='';if(!file)return;setBackupError('');
     try{
       const backup=parseBackup(await file.text());
-      if(!confirm('Substituir os dados atuais por '+backup.vehicles.length+' ordens do backup? Exporte os dados atuais primeiro.'))return;
+      if(!confirm('Substituir os dados atuais por '+backup.vehicles.length+' ordens do backup? Uma cópia dos dados atuais será baixada.'))return;
+      exportBackup();
       if(!await saveBackup(backup))throw Error('Falha ao gravar');
       toast({title:'Backup restaurado'});
     }catch {setBackupError('Arquivo inválido ou armazenamento insuficiente. O backup não foi restaurado.')}
@@ -158,7 +159,7 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
 
-          <Card className="glass-card"><CardHeader><CardTitle>Dados e backup</CardTitle><CardDescription>{cloud?"Registros protegidos por sua conta no Supabase. Use a mesma conta em outros dispositivos. Atualize o painel para obter alterações recentes.":"Modo de demonstração local: registros somente neste navegador."}</CardDescription></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">Exporte periodicamente para ter uma cópia independente. O arquivo contém placas, telefones e fotos em texto recuperável, portanto guarde-o em local seguro. Restaurar substitui os dados atuais; não combina históricos.</p><Button disabled={!isLoaded||isSaving} onClick={exportBackup}>Exportar backup</Button>{cloud&&localImportAvailable&&<div className="rounded-xl p-3 border border-primary/30 space-y-2"><p className="text-sm">Foram encontrados registros da versão local neste navegador. A cópia para o banco é opcional e não apaga os registros locais. Exporte os dados atuais da conta antes de substituir.</p><Button variant="outline" disabled={isSaving} onClick={async()=>{if(confirm('Copiar os dados locais para esta conta? Isso substitui os dados atuais na nuvem.')){if(await importLocal())toast({title:'Dados locais copiados para o banco'})}}}>Importar registros antigos deste navegador</Button></div>}<div><Label htmlFor="restoreFile">Restaurar backup (.json)</Label><Input id="restoreFile" type="file" accept=".json,application/json" onChange={importBackup}/></div>{backupError&&<p role="alert" className="text-red-400">{backupError}</p>}</CardContent></Card>
+          <Card className="glass-card"><CardHeader><CardTitle>Dados e backup</CardTitle><CardDescription>{cloud?"Registros protegidos por sua conta no Supabase. Use a mesma conta em outros dispositivos. Atualize o painel para obter alterações recentes.":"Modo de demonstração local: registros somente neste navegador."}</CardDescription></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">Exporte periodicamente para ter uma cópia independente. O arquivo contém placas, telefones e fotos em texto recuperável, portanto guarde-o em local seguro. Restaurar substitui os dados atuais; não combina históricos.</p><Button disabled={!isLoaded||isSaving} onClick={exportBackup}>Exportar backup</Button>{cloud&&localImportAvailable&&<div className="rounded-xl p-3 border border-primary/30 space-y-2"><p className="text-sm">Foram encontrados registros da versão local neste navegador. A cópia para o banco é opcional e não apaga os registros locais. Exporte os dados atuais da conta antes de substituir.</p><Button variant="outline" disabled={isSaving} onClick={async()=>{if(confirm('Copiar os dados locais para esta conta? Isso substitui os dados atuais na nuvem. Uma cópia será baixada antes.')){exportBackup();if(await importLocal())toast({title:'Dados locais copiados para o banco'})}}}>Importar registros antigos deste navegador</Button></div>}<div><Label htmlFor="restoreFile">Restaurar backup (.json)</Label><Input id="restoreFile" type="file" accept=".json,application/json" onChange={importBackup}/></div>{backupError&&<p role="alert" className="text-red-400">{backupError}</p>}</CardContent></Card>
           {/* Preferências */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Card className="bg-card border-border">
@@ -172,10 +173,11 @@ export default function SettingsPage() {
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5">
                     <Label>Avisos de pátio cheio</Label>
-                    <p className="text-[10px] text-muted-foreground">Notificar ao atingir 10 carros.</p>
+                    <p className="text-[10px] text-muted-foreground">Exibir alerta dentro do aplicativo quando atingir a capacidade.</p>
                   </div>
-                  <Switch defaultChecked />
+                  <Switch checked={company.yardAlerts!==false} disabled={isSaving} onCheckedChange={checked=>void updateCompany({yardAlerts:checked})} />
                 </div>
+                <form className="flex items-end gap-2" onSubmit={async e=>{e.preventDefault();const v=Number(new FormData(e.currentTarget).get("capacity"));if(v>0&&Number.isInteger(v))await updateCompany({yardCapacity:v});}}><div className="flex-1"><Label htmlFor="yardCapacity">Capacidade do pátio</Label><Input id="yardCapacity" name="capacity" type="number" min="1" defaultValue={company.yardCapacity||10} required/></div><Button size="sm" disabled={isSaving}>Salvar</Button></form>
               </CardContent>
             </Card>
 
