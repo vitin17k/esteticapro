@@ -1,14 +1,30 @@
 
-export type VehicleStatus = 'Na Fila' | 'Em Lavagem/Serviço' | 'Pronto para Entrega' | 'Entregue';
+export type VehicleStatus = 'Na Fila' | 'Em Lavagem/Serviço' | 'Pronto para Entrega' | 'Entregue' | 'Agendado' | 'Cancelado';
 
 export type VehicleCategory = 'Hatch' | 'Sedan' | 'SUV' | 'Caminhonete' | 'Moto';
 
-export type PaymentMethod = 'Espécie' | 'Pix' | 'Crédito' | 'Débito';
+export type PaymentMethod = 'Espécie' | 'Pix' | 'Crédito' | 'Débito' | 'Outro';
 
 export interface ServiceType {
   id: string;
   name: string;
   price: number;
+  durationMinutes?: number;
+  active?: boolean;
+}
+
+export interface ServiceSnapshot {
+  id: string;
+  name: string;
+  price: number;
+  durationMinutes?: number;
+}
+
+export interface PaymentRecord {
+  id: string;
+  amount: number;
+  method: PaymentMethod;
+  date: string;
 }
 
 export interface Damage {
@@ -33,6 +49,17 @@ export interface VehicleEntry {
   paymentMethod?: PaymentMethod;
   observations?: string;
   responsibleId?: string;
+  dueDate?: string;
+  color?: string;
+  vehicleNotes?: string;
+  customerRequest?: string;
+  arrivalCondition?: string;
+  serviceItems?: ServiceSnapshot[];
+  discount?: number;
+  manualTotal?: boolean;
+  payments?: PaymentRecord[];
+  beforePhotos?: string[];
+  afterPhotos?: string[];
 }
 
 export interface AttendanceRecord {

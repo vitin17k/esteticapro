@@ -45,7 +45,7 @@ import { ptBR } from 'date-fns/locale';
 
 export default function EmployeesPage() {
   const { toast } = useToast();
-  const { employees, addEmployee, updateEmployee, deleteEmployee, toggleAttendance, updatePaymentStatus } = useData();
+  const { employees, addEmployee, updateEmployee, deleteEmployee, toggleAttendance, updatePaymentStatus, payAllAttendance, isSaving } = useData();
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
@@ -56,16 +56,16 @@ export default function EmployeesPage() {
     e.role.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const handleToggleCheckIn = (id: string) => {
+  const handleToggleCheckIn = async (id: string) => {
     const today = new Date().toISOString().split('T')[0];
-    toggleAttendance(id, today);
+    if(!await toggleAttendance(id, today))return;
     toast({
       title: "Status Atualizado",
       description: `Registro de presença alterado com sucesso.`,
     });
   };
 
-  const onSaveEmployee = (e: React.FormEvent<HTMLFormElement>) => {
+  const onSaveEmployee = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     const name = formData.get('name') as string;
@@ -73,17 +73,17 @@ export default function EmployeesPage() {
     const dailyRate = parseFloat(formData.get('dailyRate') as string) || 0;
 
     if (editingEmployee) {
-      updateEmployee(editingEmployee.id, { name, role, dailyRate });
+      if(!await updateEmployee(editingEmployee.id, { name, role, dailyRate }))return;
       toast({ title: "Funcionário Atualizado" });
       setEditingEmployee(null);
     } else {
-      addEmployee({
+      if(!await addEmployee({
         id: Math.random().toString(36).substr(2, 9),
         name,
         role,
         dailyRate,
         attendance: []
-      });
+      }))return;
       toast({ title: "Funcionário Cadastrado" });
       setIsAddDialogOpen(false);
     }
@@ -330,11 +330,8 @@ export default function EmployeesPage() {
                 </div>
                 <Button 
                   className="bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-xl px-6"
-                  onClick={() => {
-                    if (historyEmployee) {
-                      historyEmployee.attendance.forEach(a => {
-                        if (a.paymentStatus === 'Pendente') updatePaymentStatus(historyEmployee.id, a.date, 'Pago');
-                      });
+                  onClick={async () => {
+                    if (historyEmployee && await payAllAttendance(historyEmployee.id)) {
                       toast({ title: "Pagamento Realizado", description: "Todos os dias foram marcados como pagos." });
                       setHistoryEmployee(null);
                     }

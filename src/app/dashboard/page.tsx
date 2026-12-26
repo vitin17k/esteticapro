@@ -3,10 +3,10 @@
 
 import React, { useMemo, useEffect, useState } from 'react';
 import { AppLayout } from '@/components/layout/app-layout';
-import { 
-  TrendingUp, 
-  Car, 
-  CheckCircle2, 
+import {
+  TrendingUp,
+  Car,
+  CheckCircle2,
   Wallet,
   ArrowUpRight,
   Users,
@@ -17,14 +17,18 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useData } from '@/context/data-context';
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { balance, cents, isActive, localDate, money, paymentsFor, isLate, statusLabel, dateBR } from '@/lib/order-utils';
 import { cn } from '@/lib/utils';
-import { 
-  AreaChart, 
-  Area, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  ResponsiveContainer 
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  ResponsiveContainer
 } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 
@@ -54,7 +58,7 @@ function MetricCard({ title, value, icon: Icon, color, trend, description }: { t
 
 const chartConfig = {
   val: {
-    label: "Faturamento",
+    label: "Recebimentos",
     color: "hsl(var(--primary))",
   },
 };
@@ -62,46 +66,22 @@ const chartConfig = {
 export default function DashboardPage() {
   const { vehicles, employees } = useData();
   const [mounted, setMounted] = useState(false);
+  const [search,setSearch] = useState('');
 
   useEffect(() => {
     setMounted(true);
   }, []);
-  
-  const stats = useMemo(() => {
-    const deliveredVehicles = vehicles.filter(v => v.status === 'Entregue');
-    const totalInYard = vehicles.filter(v => v.status !== 'Entregue').length;
-    
-    // Revenue calculations
-    const today = new Date().toISOString().split('T')[0];
-    const dailyRevenue = deliveredVehicles
-      .filter(v => v.entryDate.startsWith(today))
-      .reduce((acc, curr) => acc + curr.value, 0);
-    
-    const monthlyRevenue = deliveredVehicles.reduce((acc, curr) => acc + curr.value, 0);
-    const ticketMedio = deliveredVehicles.length > 0 ? monthlyRevenue / deliveredVehicles.length : 0;
-    
-    const presentEmployees = employees.filter(e => e.attendance.includes(today)).length;
-    
-    // Chart data simulation
-    const chartData = [
-      { name: 'Seg', val: 1200 },
-      { name: 'Ter', val: 1900 },
-      { name: 'Qua', val: 1500 },
-      { name: 'Qui', val: 2100 },
-      { name: 'Sex', val: 2800 },
-      { name: 'Sáb', val: 3200 },
-      { name: 'Hoje', val: dailyRevenue || 1200 },
-    ];
 
-    return {
-      totalInYard,
-      dailyRevenue,
-      monthlyRevenue,
-      ticketMedio,
-      presentEmployees,
-      chartData,
-      lastEntries: vehicles.slice(0, 5)
-    };
+  const stats = useMemo(() => {
+    const today = localDate();
+    const allPayments = vehicles.flatMap(paymentsFor);
+    const totalForDay = (key:string) => allPayments.filter(p=>localDate(new Date(p.date))===key).reduce((sum,p)=>sum+cents(p.amount),0)/100;
+    const dailyRevenue = totalForDay(today);
+    const deliveredThisMonth = vehicles.filter(v=>v.status==='Entregue' && localDate(new Date(v.lastStatusUpdate || v.entryDate)).slice(0,7)===today.slice(0,7));
+    const ticketMedio = deliveredThisMonth.length ? deliveredThisMonth.reduce((sum,v)=>sum+cents(v.value),0)/100/deliveredThisMonth.length : 0;
+    const presentEmployees = employees.filter(e=>e.attendance.some(a=>a.date===today)).length;
+    const chartData = Array.from({length:7},(_,i)=>{const date=new Date();date.setDate(date.getDate()-6+i);return {name:date.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}),val:totalForDay(localDate(date))}});
+    return {totalInYard:vehicles.filter(isActive).length,dailyRevenue,ticketMedio,presentEmployees,chartData,outstanding:vehicles.filter(v=>v.status!=='Cancelado').reduce((sum,v)=>sum+cents(balance(v)),0)/100,late:vehicles.filter(v=>isLate(v)).length,lastEntries:[...vehicles].sort((a,b)=>b.lastStatusUpdate.localeCompare(a.lastStatusUpdate)).slice(0,5),yard:vehicles.filter(isActive).sort((a,b)=>(a.dueDate||"9999").localeCompare(b.dueDate||"9999"))};
   }, [vehicles, employees]);
 
   if (!mounted) return null;
@@ -122,45 +102,53 @@ export default function DashboardPage() {
           </div>
         </header>
 
+        <Card className="glass-card"><CardContent className="p-4 flex flex-col sm:flex-row gap-3">
+          <Button asChild className="h-12 rounded-xl"><Link href="/vehicles/new">＋ Nova ordem de serviço</Link></Button>
+          <form className="flex flex-1 gap-2" action="/flow"><Input name="plate" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar placa, cliente ou telefone" aria-label="Buscar placa, cliente ou telefone" className="h-12"/><Button type="submit" variant="secondary" className="h-12">Buscar</Button></form>
+        </CardContent></Card>
         {/* Metric Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <MetricCard 
-            title="Faturamento Hoje" 
-            value={`R$ ${stats.dailyRevenue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} 
-            icon={Wallet} 
-            color="text-primary" 
-            trend="+12%"
-            description="Meta: R$ 2.000,00"
+          <MetricCard
+            title="Recebido hoje"
+            value={`R$ ${stats.dailyRevenue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+            icon={Wallet}
+            color="text-primary"
+            description="Pagamentos registrados hoje"
           />
-          <MetricCard 
-            title="Ticket Médio" 
-            value={`R$ ${stats.ticketMedio.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`} 
-            icon={Target} 
-            color="text-accent" 
-            description="Média por serviço"
+          <MetricCard
+            title="Ticket Médio"
+            value={`R$ ${stats.ticketMedio.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+            icon={Target}
+            color="text-accent"
+            description="Por ordem entregue neste mês"
           />
-          <MetricCard 
-            title="Veículos Ativos" 
-            value={stats.totalInYard.toString()} 
-            icon={Car} 
-            color="text-orange-500" 
-            description="Dentro da oficina"
+          <MetricCard
+            title="Veículos Ativos"
+            value={stats.totalInYard.toString()}
+            icon={Car}
+            color="text-orange-500"
+            description="Inclui agendados e prontos"
           />
-          <MetricCard 
-            title="Equipe On" 
-            value={`${stats.presentEmployees}/${employees.length}`} 
-            icon={Users} 
-            color="text-emerald-500" 
+          <MetricCard
+            title="Equipe presente"
+            value={`${stats.presentEmployees}/${employees.length}`}
+            icon={Users}
+            color="text-emerald-500"
             description="Check-in realizado"
           />
         </div>
 
+        <div className="grid grid-cols-2 gap-3">
+          <MetricCard title="A receber" value={money(stats.outstanding)} icon={Wallet} color="text-orange-500" description="Saldo das ordens não canceladas"/>
+          <MetricCard title="Atrasados" value={String(stats.late)} icon={CalendarDays} color="text-orange-500" description="Previsão vencida"/>
+        </div>
+        <Card className="glass-card"><CardHeader className="flex flex-row justify-between items-center"><CardTitle>Próximas entregas</CardTitle><Button variant="secondary" asChild><Link href="/flow">Ver pátio</Link></Button></CardHeader><CardContent className="space-y-2">{stats.yard.length?stats.yard.map(v=><Link key={v.id} href={'/vehicles/new?edit='+encodeURIComponent(v.id)} className={cn("block p-3 rounded-xl border bg-secondary/20",isLate(v)&&"border-red-500/60")}><div className="flex justify-between gap-2"><b>{v.plate} · {v.model||'Veículo'}</b><span className={isLate(v)?"text-red-400":"text-accent"}>{isLate(v)?"Atrasado · ":""}{dateBR(v.dueDate)}</span></div><div className="text-xs text-muted-foreground mt-1">{v.services.join(', ')} · {statusLabel(v.status)} · Saldo {money(balance(v))}</div></Link>):<p className="text-muted-foreground text-sm">Nenhum veículo em atendimento.</p>}</CardContent></Card>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <Card className="lg:col-span-2 glass-card">
             <CardHeader className="flex flex-row items-center justify-between">
               <div className="space-y-1">
-                <CardTitle className="font-headline text-2xl">Fluxo de Faturamento</CardTitle>
-                <p className="text-sm text-muted-foreground">Desempenho financeiro semanal</p>
+                <CardTitle className="font-headline text-2xl">Recebimentos dos últimos 7 dias</CardTitle>
+                <p className="text-sm text-muted-foreground">Valores efetivamente registrados, sem simulações</p>
               </div>
               <BarChart3 className="h-5 w-5 text-muted-foreground" />
             </CardHeader>
@@ -203,7 +191,7 @@ export default function DashboardPage() {
                     <div>
                       <p className="font-bold text-lg leading-none">{v.model}</p>
                       <div className="flex items-center gap-2 mt-1.5">
-                        <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">{v.status}</span>
+                        <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">{statusLabel(v.status)}</span>
                         {v.paymentMethod && (
                           <Badge variant="outline" className="text-[8px] h-4 px-1 border-primary/20 text-primary bg-primary/5">
                             {v.paymentMethod}
