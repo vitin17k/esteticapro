@@ -1,5 +1,5 @@
 "use client";
-import React,{useState} from 'react';
+import React,{useState,useEffect} from 'react';
 import Link from 'next/link';
 import {AppLayout} from '@/components/layout/app-layout';
 import {useData} from '@/context/data-context';
@@ -11,6 +11,7 @@ import {PaymentMethod,ExpenseRecord} from '@/lib/types';
 import {ArrowDownLeft,ArrowUpRight,Wallet,Plus,Download} from 'lucide-react';
 const methods:PaymentMethod[]=['Pix','Espécie','Crédito','Débito','Outro'];
 export default function Finance(){const {vehicles,employees,company,isSaving,addExpense,voidExpense}=useData();const today=localDate();const [from,setFrom]=useState(today.slice(0,7)+'-01');const [to,setTo]=useState(today);const [open,setOpen]=useState(false);
+useEffect(()=>{const q=new URLSearchParams(window.location.search);if(q.has('from'))setFrom(q.get('from')||'');if(q.has('to'))setTo(q.get('to')||'')},[]);
 const [description,setDescription]=useState(''),[amount,setAmount]=useState(''),[category,setCategory]=useState('Materiais'),[date,setDate]=useState(today),[method,setMethod]=useState<PaymentMethod>('Pix'),[error,setError]=useState('');
 const inPeriod=(d:string)=>{const k=d.length===10?d:localDate(new Date(d));return (!from||k>=from)&&(!to||k<=to)};
 const incomes=vehicles.flatMap(v=>paymentsFor(v).map(p=>({...p,plate:v.plate,vehicleId:v.id,clientName:v.clientName}))).filter(p=>inPeriod(p.date));

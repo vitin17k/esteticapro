@@ -8,7 +8,7 @@ import {Button} from '@/components/ui/button';
 import {useData} from '@/context/data-context';
 
 const NAV_ITEMS=[
-  {label:'Hoje',href:'/dashboard',icon:Home},
+  {label:'Painel',href:'/dashboard',icon:Home},
   {label:'Nova OS',href:'/vehicles/new',icon:PlusCircle},
   {label:'Pátio',href:'/flow',icon:Kanban},
   {label:'Agenda',href:'/agenda',icon:CalendarDays},
