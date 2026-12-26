@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from '@/components/ui/label';
 import { Employee, AttendanceRecord } from '@/lib/types';
+import { localDate, money } from '@/lib/order-utils';
 import { cn } from '@/lib/utils';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isToday, isSameDay } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -49,7 +50,8 @@ export default function EmployeesPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
-  const [historyEmployee, setHistoryEmployee] = useState<Employee | null>(null);
+  const [historySnapshot, setHistoryEmployee] = useState<Employee | null>(null);
+  const historyEmployee=employees.find(e=>e.id===historySnapshot?.id)||null;
 
   const filteredEmployees = employees.filter(e => 
     e.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -57,7 +59,7 @@ export default function EmployeesPage() {
   );
 
   const handleToggleCheckIn = async (id: string) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDate();
     if(!await toggleAttendance(id, today))return;
     toast({
       title: "Status Atualizado",
@@ -90,8 +92,7 @@ export default function EmployeesPage() {
   };
 
   const calculatePendingAmount = (employee: Employee) => {
-    const pendingDays = employee.attendance.filter(a => a.paymentStatus === 'Pendente').length;
-    return pendingDays * employee.dailyRate;
+    return employee.attendance.filter(a=>a.paymentStatus==='Pendente').reduce((s,a)=>s+(a.rateSnapshot??employee.dailyRate),0);
   };
 
   const getPresenceThisMonth = (employee: Employee) => {
@@ -132,7 +133,7 @@ export default function EmployeesPage() {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="dailyRate" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Valor Diária (R$)</Label>
-                    <Input id="dailyRate" name="dailyRate" type="number" required placeholder="80" className="bg-secondary/30 h-12 rounded-xl" />
+                    <Input id="dailyRate" name="dailyRate" type="number" min="0" step="0.01" required placeholder="80" className="bg-secondary/30 h-12 rounded-xl" />
                   </div>
                 </div>
                 <DialogFooter className="pt-4">
@@ -156,7 +157,7 @@ export default function EmployeesPage() {
               <CalendarCheck className="h-6 w-6 text-emerald-400 mb-2" />
               <p className="text-sm font-medium text-muted-foreground">Presenças Hoje</p>
               <p className="text-3xl font-headline font-bold">
-                {employees.filter(e => e.attendance.some(a => a.date === new Date().toISOString().split('T')[0])).length}
+                {employees.filter(e => e.attendance.some(a => a.date === localDate())).length}
               </p>
             </CardContent>
           </Card>
@@ -165,7 +166,7 @@ export default function EmployeesPage() {
               <Wallet className="h-6 w-6 text-orange-400 mb-2" />
               <p className="text-sm font-medium text-muted-foreground">Total Pendente</p>
               <p className="text-3xl font-headline font-bold text-orange-400">
-                R$ {employees.reduce((acc, curr) => acc + calculatePendingAmount(curr), 0).toFixed(2)}
+                {money(employees.reduce((acc, curr) => acc + calculatePendingAmount(curr), 0))}
               </p>
             </CardContent>
           </Card>
@@ -194,29 +195,29 @@ export default function EmployeesPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredEmployees.map(employee => {
               const pending = calculatePendingAmount(employee);
-              const isPresentToday = employee.attendance.some(a => a.date === new Date().toISOString().split('T')[0]);
+              const isPresentToday = employee.attendance.some(a => a.date === localDate());
               
               return (
                 <Card key={employee.id} className="glass-card hover:translate-y-[-4px] transition-all duration-300 relative group">
-                  <div className="absolute top-4 right-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground" onClick={() => setEditingEmployee(employee)}>
+                  <div className="absolute top-4 right-4 flex gap-1 opacity-100 transition-opacity">
+                    <Button aria-label="Editar colaborador" size="icon" variant="ghost" className="h-10 w-10 text-muted-foreground" onClick={() => setEditingEmployee(employee)}>
                       <Edit className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" onClick={() => {
-                      if (confirm(`Excluir ${employee.name}?`)) deleteEmployee(employee.id);
+                    <Button aria-label={employee.active===false?"Reativar colaborador":"Inativar colaborador"} size="icon" variant="ghost" className="h-10 w-10 text-destructive" onClick={() => {
+                      if (employee.active===false) updateEmployee(employee.id,{active:true}); else if (confirm(`Inativar ${employee.name}? O histórico será preservado.`)) deleteEmployee(employee.id);
                     }}>
-                      <Trash2 className="h-4 w-4" />
+                      {employee.active===false?<CheckCircle2 className="h-4 w-4"/>:<Trash2 className="h-4 w-4"/>}
                     </Button>
                   </div>
                   
                   <CardContent className="p-6 space-y-6">
                     <div className="flex items-center gap-4">
                       <Avatar className="h-16 w-16 border-2 border-primary/20 p-1 bg-background">
-                        <AvatarImage src={`https://picsum.photos/seed/${employee.id}/100/100`} />
+
                         <AvatarFallback className="bg-secondary text-primary font-bold">{employee.name.charAt(0)}</AvatarFallback>
                       </Avatar>
                       <div>
-                        <h3 className="font-black text-xl leading-none">{employee.name}</h3>
+                        <h3 className="font-black text-xl leading-none">{employee.name}{employee.active===false&&<span className="text-xs text-muted-foreground ml-2">(Inativo)</span>}</h3>
                         <p className="text-sm text-muted-foreground mt-1.5 uppercase font-bold tracking-widest">{employee.role}</p>
                       </div>
                     </div>
@@ -225,12 +226,12 @@ export default function EmployeesPage() {
                       <div className="space-y-1">
                         <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">A Pagar</p>
                         <p className={cn("text-xl font-headline font-black", pending > 0 ? "text-orange-400" : "text-emerald-400")}>
-                          R$ {pending.toFixed(0)}
+                          {money(pending)}
                         </p>
                       </div>
                       <div className="space-y-1 text-right">
                         <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">Diária</p>
-                        <p className="text-xl font-headline font-black text-white">R$ {employee.dailyRate.toFixed(0)}</p>
+                        <p className="text-xl font-headline font-black text-white">{money(employee.dailyRate)}</p>
                       </div>
                     </div>
 
@@ -258,7 +259,7 @@ export default function EmployeesPage() {
                     </div>
 
                     <Button 
-                      onClick={() => handleToggleCheckIn(employee.id)}
+                      disabled={isSaving||employee.active===false||employee.attendance.some(a=>a.date===localDate()&&a.paymentStatus==='Pago')} onClick={() => handleToggleCheckIn(employee.id)}
                       className={cn(
                         "w-full h-12 rounded-xl font-black transition-all",
                         isPresentToday ? "bg-secondary text-foreground hover:bg-destructive hover:text-white" : "bg-primary text-white shadow-lg shadow-primary/20"
@@ -325,13 +326,13 @@ export default function EmployeesPage() {
                 <div>
                    <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">Total Pendente Acumulado</p>
                    <p className="text-3xl font-headline font-black text-orange-400">
-                     R$ {historyEmployee ? calculatePendingAmount(historyEmployee).toFixed(2) : '0.00'}
+                     {money(historyEmployee ? calculatePendingAmount(historyEmployee) : 0)}
                    </p>
                 </div>
                 <Button 
                   className="bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-xl px-6"
                   onClick={async () => {
-                    if (historyEmployee && await payAllAttendance(historyEmployee.id)) {
+                    if (historyEmployee && confirm("Confirmar pagamento de "+money(calculatePendingAmount(historyEmployee))+"?") && await payAllAttendance(historyEmployee.id)) {
                       toast({ title: "Pagamento Realizado", description: "Todos os dias foram marcados como pagos." });
                       setHistoryEmployee(null);
                     }
@@ -348,7 +349,7 @@ export default function EmployeesPage() {
                       <CalendarDays className="h-4 w-4 text-primary" />
                       Últimos Lançamentos
                    </h4>
-                   <Badge variant="outline" className="text-[10px] font-bold">Março 2024</Badge>
+                   <Badge variant="outline" className="text-[10px] font-bold">Histórico</Badge>
                 </div>
 
                 <div className="grid grid-cols-1 gap-2">
@@ -362,7 +363,7 @@ export default function EmployeesPage() {
                               <p className="font-bold text-white">
                                 {format(new Date(record.date + 'T00:00:00'), "dd 'de' MMMM", { locale: ptBR })}
                               </p>
-                              <p className="text-[10px] text-muted-foreground font-black uppercase tracking-tighter">Diária: R$ {historyEmployee.dailyRate}</p>
+                              <p className="text-[10px] text-muted-foreground font-black uppercase tracking-tighter">Diária: {money(record.rateSnapshot??historyEmployee.dailyRate)} {(record.legacyRate||record.rateSnapshot===undefined)&&<span> · valor legado</span>}</p>
                            </div>
                         </div>
 
@@ -382,7 +383,7 @@ export default function EmployeesPage() {
                                size="sm" 
                                variant="outline" 
                                className="border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10 font-bold"
-                               onClick={() => updatePaymentStatus(historyEmployee.id, record.date, 'Pago')}
+                               disabled={isSaving} onClick={()=>{if(confirm("Confirmar diária de "+money(record.rateSnapshot??historyEmployee.dailyRate)+"?"))updatePaymentStatus(historyEmployee.id,record.date,'Pago')}}
                              >
                                Marcar Pago
                              </Button>

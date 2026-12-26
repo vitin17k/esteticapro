@@ -1,215 +1,27 @@
-
-"use client"
-
-import React, { useMemo, useEffect, useState } from 'react';
-import { AppLayout } from '@/components/layout/app-layout';
-import {
-  TrendingUp,
-  Car,
-  CheckCircle2,
-  Wallet,
-  ArrowUpRight,
-  Users,
-  Target,
-  BarChart3,
-  CalendarDays
-} from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { useData } from '@/context/data-context';
+"use client";
+import React,{useEffect,useState} from 'react';
 import Link from 'next/link';
+import { AppLayout } from '@/components/layout/app-layout';
+import { useData } from '@/context/data-context';
+import { balance,cents,dateBR,isActive,isLate,localDate,money,paymentsFor,statusLabel } from '@/lib/order-utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { balance, cents, isActive, localDate, money, paymentsFor, isLate, statusLabel, dateBR } from '@/lib/order-utils';
+import { AlertTriangle,ArrowRight,CalendarDays,Car,CheckCircle2,Clock,Plus,Search,Wallet,Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  ResponsiveContainer
-} from 'recharts';
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
-
-function MetricCard({ title, value, icon: Icon, color, trend, description }: { title: string, value: string, icon: any, color: string, trend?: string, description?: string }) {
-  return (
-    <Card className="glass-card hover:translate-y-[-4px] transition-all duration-300">
-      <CardContent className="p-6">
-        <div className="flex items-start justify-between">
-          <div className={cn("p-3 rounded-2xl", color.replace('text', 'bg').replace('-500', '/10'))}>
-            <Icon className={cn("h-6 w-6", color)} />
-          </div>
-          {trend && (
-            <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[10px] font-bold">
-              {trend}
-            </Badge>
-          )}
-        </div>
-        <div className="mt-4">
-          <p className="text-sm font-medium text-muted-foreground">{title}</p>
-          <p className="text-3xl font-headline font-bold mt-1 tracking-tight">{value}</p>
-          {description && <p className="text-[10px] text-muted-foreground mt-1 uppercase font-bold tracking-wider">{description}</p>}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-const chartConfig = {
-  val: {
-    label: "Recebimentos",
-    color: "hsl(var(--primary))",
-  },
-};
-
-export default function DashboardPage() {
-  const { vehicles, employees } = useData();
-  const [mounted, setMounted] = useState(false);
-  const [search,setSearch] = useState('');
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const stats = useMemo(() => {
-    const today = localDate();
-    const allPayments = vehicles.flatMap(paymentsFor);
-    const totalForDay = (key:string) => allPayments.filter(p=>localDate(new Date(p.date))===key).reduce((sum,p)=>sum+cents(p.amount),0)/100;
-    const dailyRevenue = totalForDay(today);
-    const deliveredThisMonth = vehicles.filter(v=>v.status==='Entregue' && localDate(new Date(v.lastStatusUpdate || v.entryDate)).slice(0,7)===today.slice(0,7));
-    const ticketMedio = deliveredThisMonth.length ? deliveredThisMonth.reduce((sum,v)=>sum+cents(v.value),0)/100/deliveredThisMonth.length : 0;
-    const presentEmployees = employees.filter(e=>e.attendance.some(a=>a.date===today)).length;
-    const chartData = Array.from({length:7},(_,i)=>{const date=new Date();date.setDate(date.getDate()-6+i);return {name:date.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}),val:totalForDay(localDate(date))}});
-    return {totalInYard:vehicles.filter(isActive).length,dailyRevenue,ticketMedio,presentEmployees,chartData,outstanding:vehicles.filter(v=>v.status!=='Cancelado').reduce((sum,v)=>sum+cents(balance(v)),0)/100,late:vehicles.filter(v=>isLate(v)).length,lastEntries:[...vehicles].sort((a,b)=>b.lastStatusUpdate.localeCompare(a.lastStatusUpdate)).slice(0,5),yard:vehicles.filter(isActive).sort((a,b)=>(a.dueDate||"9999").localeCompare(b.dueDate||"9999"))};
-  }, [vehicles, employees]);
-
-  if (!mounted) return null;
-
-  return (
-    <AppLayout>
-      <div className="space-y-8 animate-in fade-in duration-700">
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="font-headline text-4xl font-bold tracking-tight">Dashboard <span className="text-primary">2.0</span> 🚀</h1>
-            <p className="text-muted-foreground">Monitorando a performance da sua estética em tempo real.</p>
-          </div>
-          <div className="flex gap-2">
-            <Badge variant="outline" className="py-1 px-3 bg-secondary/50 border-white/5">
-              <CalendarDays className="mr-2 h-4 w-4 text-primary" />
-              {new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}
-            </Badge>
-          </div>
-        </header>
-
-        <Card className="glass-card"><CardContent className="p-4 flex flex-col sm:flex-row gap-3">
-          <Button asChild className="h-12 rounded-xl"><Link href="/vehicles/new">＋ Nova ordem de serviço</Link></Button>
-          <form className="flex flex-1 gap-2" action="/flow"><Input name="plate" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar placa, cliente ou telefone" aria-label="Buscar placa, cliente ou telefone" className="h-12"/><Button type="submit" variant="secondary" className="h-12">Buscar</Button></form>
-        </CardContent></Card>
-        {/* Metric Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <MetricCard
-            title="Recebido hoje"
-            value={`R$ ${stats.dailyRevenue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
-            icon={Wallet}
-            color="text-primary"
-            description="Pagamentos registrados hoje"
-          />
-          <MetricCard
-            title="Ticket Médio"
-            value={`R$ ${stats.ticketMedio.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
-            icon={Target}
-            color="text-accent"
-            description="Por ordem entregue neste mês"
-          />
-          <MetricCard
-            title="Veículos Ativos"
-            value={stats.totalInYard.toString()}
-            icon={Car}
-            color="text-orange-500"
-            description="Inclui agendados e prontos"
-          />
-          <MetricCard
-            title="Equipe presente"
-            value={`${stats.presentEmployees}/${employees.length}`}
-            icon={Users}
-            color="text-emerald-500"
-            description="Check-in realizado"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <MetricCard title="A receber" value={money(stats.outstanding)} icon={Wallet} color="text-orange-500" description="Saldo das ordens não canceladas"/>
-          <MetricCard title="Atrasados" value={String(stats.late)} icon={CalendarDays} color="text-orange-500" description="Previsão vencida"/>
-        </div>
-        <Card className="glass-card"><CardHeader className="flex flex-row justify-between items-center"><CardTitle>Próximas entregas</CardTitle><Button variant="secondary" asChild><Link href="/flow">Ver pátio</Link></Button></CardHeader><CardContent className="space-y-2">{stats.yard.length?stats.yard.map(v=><Link key={v.id} href={'/vehicles/new?edit='+encodeURIComponent(v.id)} className={cn("block p-3 rounded-xl border bg-secondary/20",isLate(v)&&"border-red-500/60")}><div className="flex justify-between gap-2"><b>{v.plate} · {v.model||'Veículo'}</b><span className={isLate(v)?"text-red-400":"text-accent"}>{isLate(v)?"Atrasado · ":""}{dateBR(v.dueDate)}</span></div><div className="text-xs text-muted-foreground mt-1">{v.services.join(', ')} · {statusLabel(v.status)} · Saldo {money(balance(v))}</div></Link>):<p className="text-muted-foreground text-sm">Nenhum veículo em atendimento.</p>}</CardContent></Card>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <Card className="lg:col-span-2 glass-card">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div className="space-y-1">
-                <CardTitle className="font-headline text-2xl">Recebimentos dos últimos 7 dias</CardTitle>
-                <p className="text-sm text-muted-foreground">Valores efetivamente registrados, sem simulações</p>
-              </div>
-              <BarChart3 className="h-5 w-5 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <ChartContainer config={chartConfig} className="h-[350px] w-full mt-4">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={stats.chartData}>
-                    <defs>
-                      <linearGradient id="colorVal" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="var(--color-val)" stopOpacity={0.3}/>
-                        <stop offset="95%" stopColor="var(--color-val)" stopOpacity={0}/>
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1f2937" />
-                    <XAxis dataKey="name" stroke="#4b5563" fontSize={12} tickLine={false} axisLine={false} />
-                    <YAxis stroke="#4b5563" fontSize={12} tickLine={false} axisLine={false} />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <Area type="monotone" dataKey="val" stroke="var(--color-val)" fillOpacity={1} fill="url(#colorVal)" strokeWidth={3} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </ChartContainer>
-            </CardContent>
-          </Card>
-
-          <Card className="glass-card">
-            <CardHeader>
-              <CardTitle className="font-headline text-2xl">Atividades</CardTitle>
-              <p className="text-sm text-muted-foreground">Últimas movimentações</p>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {stats.lastEntries.map((v) => (
-                <div key={v.id} className="group flex items-center justify-between p-4 rounded-2xl bg-secondary/20 border border-white/5 hover:bg-secondary/40 transition-all">
-                  <div className="flex gap-4 items-center">
-                    <div className={cn(
-                      "p-3 rounded-xl shadow-inner",
-                      v.status === 'Entregue' ? "bg-emerald-500/10 text-emerald-400" : "bg-primary/10 text-primary"
-                    )}>
-                      <Car className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <p className="font-bold text-lg leading-none">{v.model}</p>
-                      <div className="flex items-center gap-2 mt-1.5">
-                        <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">{statusLabel(v.status)}</span>
-                        {v.paymentMethod && (
-                          <Badge variant="outline" className="text-[8px] h-4 px-1 border-primary/20 text-primary bg-primary/5">
-                            {v.paymentMethod}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-black text-white">R$ {v.value.toFixed(0)}</p>
-                    <ArrowUpRight className="h-3 w-3 ml-auto text-muted-foreground group-hover:text-primary transition-colors" />
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </AppLayout>
-  );
+export default function Dashboard(){
+ const {vehicles,employees,company}=useData();const [search,setSearch]=useState('');const [now,setNow]=useState(Date.now());useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),30000);return()=>clearInterval(t)},[]);
+ const today=localDate(new Date(now));const active=vehicles.filter(isActive);const yard=active.filter(v=>v.status!=='Agendado');const late=active.filter(v=>isLate(v,now));const ready=active.filter(v=>v.status==='Pronto para Entrega');const open=vehicles.filter(v=>v.status!=='Cancelado').reduce((s,v)=>s+cents(balance(v)),0)/100;
+ const receivedToday=vehicles.flatMap(paymentsFor).filter(p=>localDate(new Date(p.date))===today).reduce((s,p)=>s+cents(p.amount),0)/100;
+ const orders=[...active].sort((a,b)=>Number(isLate(b,now))-Number(isLate(a,now))||(a.dueDate||'9999').localeCompare(b.dueDate||'9999'));
+ const metrics=[{title:'No pátio',val:String(yard.length),icon:Car,href:'/flow?view=yard',color:'text-primary'},{title:'Atrasados',val:String(late.length),icon:AlertTriangle,href:'/flow?view=late',color:'text-red-400'},{title:'Prontos',val:String(ready.length),icon:CheckCircle2,href:'/flow?view=ready',color:'text-emerald-400'},{title:'A receber',val:money(open),icon:Wallet,href:'/finance',color:'text-amber-400'}];
+ const series=Array.from({length:7},(_,i)=>{const d=new Date(now);d.setDate(d.getDate()-6+i);const k=localDate(d);return {label:d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}),value:vehicles.flatMap(paymentsFor).filter(p=>localDate(new Date(p.date))===k).reduce((s,p)=>s+cents(p.amount),0)/100}});
+ const max=Math.max(1,...series.map(s=>s.value));
+ return <AppLayout><div className="max-w-7xl mx-auto space-y-4 md:space-y-6">
+  <header className="flex gap-2 items-end justify-between"><div><p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{new Date(now).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})}</p><h1 className="text-2xl md:text-3xl font-bold font-headline mt-1">Hoje na estética</h1></div><Button asChild className="h-11 md:h-12 shrink-0"><Link href="/vehicles/new"><Plus className="mr-1 w-4 h-4"/> Nova OS</Link></Button></header>
+  <form className="flex gap-2" action="/flow"><div className="relative flex-1"><Search className="absolute left-3 top-3.5 w-5 h-5 text-muted-foreground"/><Input name="plate" value={search} onChange={e=>setSearch(e.target.value)} aria-label="Buscar placa, cliente ou telefone" placeholder="Placa, cliente ou telefone" className="h-12 pl-10"/></div><Button type="submit" variant="secondary" className="h-12">Buscar</Button></form>
+  <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5">{metrics.map(m=><Link key={m.title} href={m.href} className="glass-card rounded-xl p-3 min-w-0 hover:border-primary/60"><div className="flex gap-1.5 items-center"><m.icon className={cn("w-4 h-4 shrink-0",m.color)}/><span className="text-xs text-muted-foreground">{m.title}</span></div><p className={cn("money font-bold mt-1.5 text-[clamp(1rem,4.6vw,1.45rem)] md:text-2xl",m.color)}>{m.val}</p></Link>)}</div>
+  <section className="glass-card rounded-xl overflow-hidden"><div className="p-3.5 flex items-center justify-between border-b border-border"><div><h2 className="font-semibold text-lg flex items-center gap-2"><Clock className="w-4 h-4 text-primary"/> Próximas entregas</h2><p className="text-xs text-muted-foreground">{orders.length?orders.length+' ordens ativas':'Nenhuma ordem em atendimento'}</p></div><Link href="/flow" className="text-sm text-blue-400 flex gap-1 items-center">Ver pátio <ArrowRight className="w-4"/></Link></div>{orders.slice(0,6).map(v=><Link key={v.id} href={'/vehicles/new?edit='+encodeURIComponent(v.id)} className="flex gap-3 p-3.5 border-b last:border-b-0 border-border hover:bg-secondary/30 items-center"><div className={cn('w-1 self-stretch rounded-full shrink-0',isLate(v,now)?'bg-red-500':v.status==='Pronto para Entrega'?'bg-emerald-500':'bg-blue-500')}/><div className="flex-1 min-w-0"><div className="text-sm font-bold truncate">{v.plate} · {v.model||'Veículo'}</div><div className="text-xs text-muted-foreground truncate">{v.services.join(', ')||'Sem serviço'}</div><span className="text-xs text-muted-foreground">{statusLabel(v.status)}</span></div><div className="text-right shrink-0"><p className={cn('text-xs font-semibold',isLate(v,now)?'text-red-400':'text-foreground')}>{isLate(v,now)?'Atrasado':'Entrega'} {v.dueDate?new Date(v.dueDate).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'—'}</p><p className="text-xs text-muted-foreground">{v.dueDate?new Date(v.dueDate).toLocaleDateString('pt-BR'):''}</p><p className="text-xs font-semibold money text-amber-300">{money(balance(v))}</p></div></Link>)}{!orders.length&&<div className="p-5 text-sm text-muted-foreground">Tudo em dia. <Link href="/vehicles/new" className="text-blue-400">Registre uma nova chegada.</Link></div>}</section>
+  <div className="grid grid-cols-2 gap-3"><Link href="/finance" className="glass-card rounded-xl p-4"><Wallet className="w-5 h-5 text-emerald-400"/><p className="text-xs text-muted-foreground mt-2">Recebido hoje</p><b className="money text-lg">{money(receivedToday)}</b></Link><Link href="/employees" className="glass-card rounded-xl p-4"><Users className="w-5 h-5 text-blue-400"/><p className="text-xs text-muted-foreground mt-2">Equipe presente</p><b className="text-lg">{employees.filter(e=>e.active!==false&&e.attendance.some(a=>a.date===today)).length}/{employees.filter(e=>e.active!==false).length}</b></Link></div>
+  <section className="glass-card rounded-xl p-4"><div className="flex items-center justify-between"><h2 className="font-semibold">Recebimentos · 7 dias</h2><Link href="/finance" className="text-sm text-blue-400">Financeiro</Link></div><div className="grid grid-cols-7 items-end h-36 gap-2 mt-4">{series.map(s=><div className="min-w-0 flex flex-col justify-end text-center h-full" key={s.label}><span className="text-[10px] text-muted-foreground truncate" title={money(s.value)}>{s.value?Math.round(s.value):'0'}</span><div className="rounded-t-md bg-primary/70 mx-auto w-5/6" style={{height:Math.max(3,(s.value/max)*100)}}/><span className="text-[10px] text-muted-foreground mt-1">{s.label}</span></div>)}</div></section>
+ </div></AppLayout>
 }
