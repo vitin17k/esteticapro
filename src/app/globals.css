@@ -79,3 +79,33 @@
  body:has(.receipt-paper) main { padding:0!important; }
  body:has(.receipt-paper) .receipt-paper { box-shadow:none!important; border:0!important; max-width:none!important; padding:12mm!important; }
 }
+
+/* Safe areas, native touch targets and mobile-first form layout. */
+@media (max-width:1023px) {
+  .app-topbar { padding-top: max(.625rem, env(safe-area-inset-top)); }
+  .app-shell main { padding-left: max(.75rem, env(safe-area-inset-left)); padding-right: max(.75rem, env(safe-area-inset-right)); }
+  .mobile-nav { padding-left: max(.25rem, env(safe-area-inset-left)); padding-right: max(.25rem, env(safe-area-inset-right)); }
+  .app-shell main input:not([type=checkbox]):not([type=radio]):not([type=file]), .app-shell main select, .app-shell main textarea { font-size:16px; min-width:0; scroll-margin-block:100px 160px; }
+  .app-shell main input[type=checkbox], .app-shell main input[type=radio] { width:1.25rem;height:1.25rem;flex-shrink:0; }
+  .app-shell main .money { white-space:normal; overflow-wrap:anywhere; }
+  .app-shell main .text-4xl { font-size:1.75rem;line-height:1.2; }
+  .mobile-dialog { -webkit-overflow-scrolling:touch; }
+  .mobile-dialog input:not([type=checkbox]),.mobile-dialog select,.mobile-dialog textarea { font-size:16px;min-height:44px; }
+  .mobile-dialog button:not([role=checkbox]) { min-height:44px; }
+  .mobile-dialog img { max-height:60dvh; object-fit:contain; }
+}
+@media (prefers-reduced-motion:reduce) {
+ .app-shell *, .mobile-dialog { animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important; }
+}
+
+@media(max-width:639px){ .mobile-dialog { max-width:none!important; padding-bottom:calc(1rem + env(safe-area-inset-bottom)); } }
+
+@media(max-width:1023px){
+ .order-action-bar { padding-bottom:calc(.625rem + env(safe-area-inset-bottom)); }
+ .order-mobile input#plate { font-size:1.5rem!important; }
+ .order-mobile input:not([type=checkbox]):not([type=radio]):not([type=file]),.order-mobile select { min-height:44px; }
+ .order-mobile textarea { min-height:88px; }
+ .order-mobile .order-action-bar button { min-height:48px; }
+}
+
+@media(max-width:639px){ .mobile-dialog { animation:none!important; } }
