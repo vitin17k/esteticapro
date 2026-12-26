@@ -1,8 +1,10 @@
 
-import type {Metadata} from 'next';
+import type {Metadata,Viewport} from 'next';
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
 import { DataProvider } from '@/context/data-context';
+
+export const viewport:Viewport={width:'device-width',initialScale:1,viewportFit:'cover',themeColor:'#101924'};
 
 export const metadata: Metadata = {
   title: 'EsteticaPro - Gestão de Estética Automotiva',
