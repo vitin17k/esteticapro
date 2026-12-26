@@ -1,0 +1,5 @@
+# Public browser configuration; never put service_role or other secrets here.
+# Authentication and per-owner RLS protect all workspace data.
+[build.environment]
+NEXT_PUBLIC_SUPABASE_URL = "https://grbjsissbbhjwaolhqsk.supabase.co"
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Jj4A0mxY-J8-qbceKuz_Ug_n1LCy3TP"

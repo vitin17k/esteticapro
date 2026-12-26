@@ -3,12 +3,12 @@
 
 import React, { useState } from 'react';
 import { AppLayout } from '@/components/layout/app-layout';
-import { 
-  Settings as SettingsIcon, 
-  Building2, 
-  Phone, 
-  Bell, 
-  Palette, 
+import {
+  Settings as SettingsIcon,
+  Building2,
+  Phone,
+  Bell,
+  Palette,
   Save,
   Plus,
   Trash2,
@@ -21,34 +21,52 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { useData } from '@/context/data-context';
+import { money } from "@/lib/order-utils";
+import { parseBackup, Backup } from "@/lib/backup";
 import { Separator } from '@/components/ui/separator';
 
 export default function SettingsPage() {
   const { toast } = useToast();
-  const { company, services, addService, updateService, deleteService, updateCompany } = useData();
+  const { company, services, vehicles, employees, isLoaded, isSaving, cloud, demo, localImportAvailable, importLocal, importBackup: saveBackup, addService, updateService, deleteService, updateCompany } = useData();
   const [newServiceName, setNewServiceName] = useState('');
   const [newServicePrice, setNewServicePrice] = useState('');
+  const [minutes,setMinutes] = useState('60');
+  const [editing,setEditing] = useState<string|null>(null);
+  const [backupError,setBackupError] = useState('');
+  function exportBackup(){
+    const backup:Backup={format:'esteticapro-backup-v1',vehicles,employees,services,company};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}));
+    const a=document.createElement('a');a.href=url;a.download='esteticapro-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    toast({title:'Backup exportado'});
+  }
+  async function importBackup(e:React.ChangeEvent<HTMLInputElement>){
+    const file=e.target.files?.[0];e.target.value='';if(!file)return;setBackupError('');
+    try{
+      const backup=parseBackup(await file.text());
+      if(!confirm('Substituir os dados atuais por '+backup.vehicles.length+' ordens do backup? Exporte os dados atuais primeiro.'))return;
+      if(!await saveBackup(backup))throw Error('Falha ao gravar');
+      toast({title:'Backup restaurado'});
+    }catch {setBackupError('Arquivo inválido ou armazenamento insuficiente. O backup não foi restaurado.')}
+  }
 
-  const handleSaveCompany = (e: React.FormEvent) => {
+  const handleSaveCompany = async (e: React.FormEvent) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget as HTMLFormElement);
-    updateCompany({
+    if(!await updateCompany({
       name: formData.get('name') as string,
       phone: formData.get('phone') as string,
-    });
+    }))return;
     toast({ title: "Configurações Salvas" });
   };
 
-  const handleAddService = () => {
-    if (!newServiceName || !newServicePrice) return;
-    addService({
-      id: Math.random().toString(36).substr(2, 9),
-      name: newServiceName,
-      price: parseFloat(newServicePrice)
-    });
-    setNewServiceName('');
-    setNewServicePrice('');
-    toast({ title: "Serviço Adicionado" });
+  const handleAddService = async () => {
+    const price=Number(newServicePrice), duration=Number(minutes);
+    if(!isLoaded||!newServiceName.trim()||!newServicePrice.trim()||!Number.isFinite(price)||price<0||!Number.isInteger(duration)||duration<1){toast({variant:'destructive',title:'Informe nome, preço e duração válidos'});return}
+    const values={name:newServiceName.trim(),price,durationMinutes:duration};
+    if(!(editing?await updateService(editing,values):await addService({id:crypto.randomUUID(),...values,active:true})))return;
+    setEditing(null);setNewServiceName('');setNewServicePrice('');setMinutes('60');
+    toast({title:'Serviço salvo'});
+
   };
 
   return (
@@ -69,7 +87,7 @@ export default function SettingsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleSaveCompany} className="space-y-4">
+              <form key={company.name+"|"+company.phone} onSubmit={handleSaveCompany} className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="name">Nome da Estética</Label>
@@ -102,23 +120,24 @@ export default function SettingsPage() {
             <CardContent className="space-y-6">
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="flex-1 space-y-1">
-                  <Input 
-                    placeholder="Nome do serviço (Ex: Lavagem de Motor)" 
+                  <Input
+                    aria-label="Nome do serviço" placeholder="Nome do serviço (Ex: Lavagem de Motor)"
                     value={newServiceName}
                     onChange={(e) => setNewServiceName(e.target.value)}
                   />
                 </div>
                 <div className="w-full sm:w-32">
-                  <Input 
-                    type="number" 
-                    placeholder="R$ 0,00" 
+                  <Input
+                    type="number" min="0" step="0.01"
+                    aria-label="Preço padrão" placeholder="R$ 0,00"
                     value={newServicePrice}
                     onChange={(e) => setNewServicePrice(e.target.value)}
                   />
                 </div>
-                <Button onClick={handleAddService} className="bg-accent text-accent-foreground font-bold">
+                <Input type="number" min="1" aria-label="Duração em minutos" value={minutes} onChange={e=>setMinutes(e.target.value)} className="sm:w-24" placeholder="Min"/>
+                <Button disabled={!isLoaded||isSaving} onClick={handleAddService} className="bg-accent text-accent-foreground font-bold">
                   <Plus className="mr-2 h-4 w-4" />
-                  Adicionar
+                  {editing?'Salvar':'Adicionar'}
                 </Button>
               </div>
 
@@ -129,24 +148,17 @@ export default function SettingsPage() {
                   <div key={service.id} className="flex items-center justify-between p-3 rounded-xl bg-secondary/30 border border-border/50 group">
                     <div className="flex-1">
                       <p className="font-bold">{service.name}</p>
-                      <p className="text-xs text-muted-foreground">Valor sugerido: R$ {service.price.toFixed(2)}</p>
+                      <p className="text-xs text-muted-foreground">{money(service.price)} · {service.durationMinutes||"—"} min · {service.active===false?"Inativo":"Ativo"}</p>
                     </div>
-                    <Button 
-                      size="icon" 
-                      variant="ghost" 
-                      className="text-muted-foreground hover:text-destructive"
-                      onClick={() => {
-                        if (confirm(`Remover ${service.name}?`)) deleteService(service.id);
-                      }}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={()=>{setEditing(service.id);setNewServiceName(service.name);setNewServicePrice(String(service.price));setMinutes(String(service.durationMinutes||60))}}>Editar</Button>
+                    <Button size="sm" variant="outline" onClick={()=>service.active===false?updateService(service.id,{active:true}):deleteService(service.id)}>{service.active===false?'Ativar':'Desativar'}</Button></div>
                   </div>
                 ))}
               </div>
             </CardContent>
           </Card>
 
+          <Card className="glass-card"><CardHeader><CardTitle>Dados e backup</CardTitle><CardDescription>{cloud?"Registros protegidos por sua conta no Supabase. Use a mesma conta em outros dispositivos. Atualize o painel para obter alterações recentes.":"Modo de demonstração local: registros somente neste navegador."}</CardDescription></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">Exporte periodicamente para ter uma cópia independente. O arquivo contém placas, telefones e fotos em texto recuperável, portanto guarde-o em local seguro. Restaurar substitui os dados atuais; não combina históricos.</p><Button disabled={!isLoaded||isSaving} onClick={exportBackup}>Exportar backup</Button>{cloud&&localImportAvailable&&<div className="rounded-xl p-3 border border-primary/30 space-y-2"><p className="text-sm">Foram encontrados registros da versão local neste navegador. A cópia para o banco é opcional e não apaga os registros locais. Exporte os dados atuais da conta antes de substituir.</p><Button variant="outline" disabled={isSaving} onClick={async()=>{if(confirm('Copiar os dados locais para esta conta? Isso substitui os dados atuais na nuvem.')){if(await importLocal())toast({title:'Dados locais copiados para o banco'})}}}>Importar registros antigos deste navegador</Button></div>}<div><Label htmlFor="restoreFile">Restaurar backup (.json)</Label><Input id="restoreFile" type="file" accept=".json,application/json" onChange={importBackup}/></div>{backupError&&<p role="alert" className="text-red-400">{backupError}</p>}</CardContent></Card>
           {/* Preferências */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Card className="bg-card border-border">

@@ -1,247 +1,183 @@
+"use client";
 
-"use client"
-
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { AppLayout } from '@/components/layout/app-layout';
-import { 
-  Car, 
-  User, 
-  ListChecks, 
-  AlertTriangle,
-  ChevronRight,
-  ClipboardList
-} from 'lucide-react';
+import { Car, User, ListChecks, AlertTriangle, ChevronRight, ClipboardList, Search, Plus, Trash2, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { 
-  Select, 
-  SelectContent, 
-  SelectItem, 
-  SelectTrigger, 
-  SelectValue 
-} from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useData } from '@/context/data-context';
-import { VehicleCategory } from '@/lib/types';
+import { VehicleCategory, VehicleEntry, VehicleStatus, PaymentMethod, ServiceSnapshot } from '@/lib/types';
+import { balance, cents, dateBR, dateTimeInput, formatPlate, historyFor, isActive, money, normalizePlate, paymentsFor, received, statusLabel, sumServices, totalFor, validPlate } from '@/lib/order-utils';
+import { OrderPhotos } from '@/components/order-photos';
 import { cn } from '@/lib/utils';
 
-const DAMAGE_PARTS = [
-  'Capô', 'Para-choque Dianteiro', 'Teto', 'Porta Dianteira Esq.', 
-  'Porta Traseira Esq.', 'Para-lama Dianteiro Esq.', 'Para-lama Traseiro Esq.',
-  'Porta Dianteira Dir.', 'Porta Traseira Dir.', 'Para-lama Dianteiro Dir.',
-  'Para-lama Traseiro Dir.', 'Tampa Porta-malas', 'Para-choque Traseiro',
-  'Interior', 'Parabrisa'
-];
+const DAMAGE_PARTS = ['Capô','Para-choque Dianteiro','Teto','Porta Dianteira Esq.','Porta Traseira Esq.','Para-lama Dianteiro Esq.','Para-lama Traseiro Esq.','Porta Dianteira Dir.','Porta Traseira Dir.','Para-lama Dianteiro Dir.','Para-lama Traseiro Dir.','Tampa Porta-malas','Para-choque Traseiro','Interior','Parabrisa'];
+const CATEGORIES: VehicleCategory[] = ['Hatch','Sedan','SUV','Caminhonete','Moto'];
+const METHODS: PaymentMethod[] = ['Pix','Espécie','Crédito','Débito','Outro'];
+const STATUSES: VehicleStatus[] = ['Agendado','Na Fila','Em Lavagem/Serviço','Pronto para Entrega','Entregue','Cancelado'];
+const control = 'bg-secondary/30 h-12 rounded-xl';
+const selectClass = 'w-full border border-input bg-secondary/30 h-12 rounded-xl px-3 text-sm';
+const makeId = () => crypto.randomUUID();
 
 export default function NewVehiclePage() {
   const { toast } = useToast();
   const router = useRouter();
-  const { services, addVehicle } = useData();
-  const [selectedServices, setSelectedServices] = useState<string[]>([]);
-  const [damages, setDamages] = useState<string[]>([]);
-  const [totalValue, setTotalValue] = useState<number>(0);
+  const { vehicles, services, isLoaded, isSaving, addVehicle, updateVehicle } = useData();
+  const [editing, setEditing] = useState<VehicleEntry | null>(null);
+  const [plate, setPlate] = useState('');
+  const [found, setFound] = useState(false);
+  const [last, setLast] = useState<VehicleEntry | undefined>();
+  const [customer, setCustomer] = useState({name:'',phone:'',make:'',model:'',color:'',category:'Hatch' as VehicleCategory,vehicleNotes:''});
+  const [items, setItems] = useState<ServiceSnapshot[]>([]);
+  const [damages,setDamages] = useState<VehicleEntry['damages']>([]);
+  const [discount, setDiscount] = useState('0');
+  const [finalPrice,setFinalPrice] = useState('');
+  const [legacyValue, setLegacyValue] = useState('');
+  const [signal, setSignal] = useState('');
+  const [method, setMethod] = useState<PaymentMethod>('Pix');
+  const [payDate,setPayDate] = useState('');
+  const [beforePhotos,setBeforePhotos] = useState<string[]>([]);
+  const [afterPhotos,setAfterPhotos] = useState<string[]>([]);
+  const [entry,setEntry] = useState('');
+  const [due,setDue] = useState('');
+  const [status,setStatus] = useState<VehicleStatus>('Na Fila');
+  const [error,setError] = useState('');
+  const [initialized,setInitialized] = useState(false);
+  const [customName,setCustomName] = useState('');
+  const [customPrice,setCustomPrice] = useState('');
+  const [customDuration,setCustomDuration] = useState('60');
+  const [request,setRequest] = useState('');
+  const [condition,setCondition] = useState('');
+  const [observations,setObservations] = useState('');
+  const legacy = !!editing && !editing.serviceItems;
+  const total = legacy ? Number(legacyValue || 0) : finalPrice.trim()!=="" ? Number(finalPrice) : totalFor(items, Number(discount || 0));
+  const existingPayments = editing ? paymentsFor(editing) : [];
+  const alreadyReceived = editing ? received(editing) : 0;
+  const signalAmount = Number(signal || 0);
+  const paid = (cents(alreadyReceived)+cents(signalAmount))/100;
+  const setField = (field: keyof typeof customer, value: string) => setCustomer(c=>({...c,[field]:value}));
+  const prefill = (v: VehicleEntry) => setCustomer({name:v.clientName,phone:v.clientPhone,make:v.make,model:v.model,color:v.color||'',category:v.category,vehicleNotes:v.vehicleNotes||''});
 
-  const toggleService = (serviceName: string, price: number) => {
-    setSelectedServices(prev => {
-      if (prev.includes(serviceName)) {
-        setTotalValue(v => v - price);
-        return prev.filter(s => s !== serviceName);
-      } else {
-        setTotalValue(v => v + price);
-        return [...prev, serviceName];
-      }
-    });
-  };
+  useEffect(()=>{
+    if(!isLoaded || initialized) return;
+    const id = new URLSearchParams(window.location.search).get('edit');
+    const v = id ? vehicles.find(v=>v.id===id) : undefined;
+    if(id && !v) {setError('Ordem não localizada. Volte ao fluxo para pesquisar novamente.');setInitialized(true);return}
+    setEntry(dateTimeInput());setPayDate(dateTimeInput()); setInitialized(true);
+    if(v){
+      setEditing(v); setPlate(formatPlate(v.plate)); setFound(true); prefill(v);
+      setItems(v.serviceItems||[]);setLegacyValue(String(v.value));setDiscount(String(v.discount||0));if(v.manualTotal||v.serviceItems&&cents(v.value)!==cents(totalFor(v.serviceItems,v.discount||0)))setFinalPrice(String(v.value));
+      setDamages(v.damages||[]);setBeforePhotos(v.beforePhotos||[]);setAfterPhotos(v.afterPhotos||[]);
+      setEntry(dateTimeInput(new Date(v.entryDate)));setDue(v.dueDate?dateTimeInput(new Date(v.dueDate)):'');
+      setStatus(v.status);setRequest(v.customerRequest||'');setCondition(v.arrivalCondition||'');setObservations(v.observations||'');
+    } else {
+      const p = new URLSearchParams(window.location.search).get('plate');
+      if(p) setPlate(formatPlate(p));
+    }
+  },[isLoaded,initialized,vehicles]);
 
-  const handleSave = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    
-    const newVehicle = {
-      id: Math.random().toString(36).substr(2, 9),
-      plate: (formData.get('plate') as string).toUpperCase(),
-      clientName: formData.get('clientName') as string,
-      clientPhone: formData.get('clientPhone') as string,
-      make: formData.get('make') as string,
-      model: formData.get('model') as string,
-      category: formData.get('category') as VehicleCategory,
-      services: selectedServices,
-      value: parseFloat(formData.get('price') as string) || totalValue,
-      status: 'Na Fila' as const,
-      entryDate: new Date().toISOString(),
-      lastStatusUpdate: new Date().toISOString(),
-      damages: damages.map(d => ({ part: d, type: 'Avaria registrada' })),
-      observations: formData.get('observations') as string,
+  function lookup() {
+    setError('');
+    if(!validPlate(plate)) {setError('Digite uma placa válida: ABC-1234 ou ABC1D23.');return}
+    const v = historyFor(vehicles,plate)[0]; setLast(v); if(v) prefill(v);
+    else setCustomer({name:'',phone:'',make:'',model:'',color:'',category:'Hatch',vehicleNotes:''});
+    setPlate(formatPlate(plate));setFound(true);
+  }
+  function toggle(service: typeof services[number]) {
+    setItems(prev=>prev.some(i=>i.id===service.id)?prev.filter(i=>i.id!==service.id):[...prev,{id:service.id,name:service.name,price:service.price,durationMinutes:service.durationMinutes}]);
+  }
+  function addCustom(){
+    if(!customName.trim() || !customPrice.trim() || !Number.isFinite(Number(customPrice)) || Number(customPrice)<0 || !Number.isFinite(Number(customDuration)) || Number(customDuration)<1){setError('Informe nome, preço e duração válidos do serviço avulso.');return}
+    setItems(prev=>[...prev,{id:makeId(),name:customName.trim(),price:Number(customPrice),durationMinutes:Number(customDuration)}]);
+    setCustomName('');setCustomPrice('');setError('');
+  }
+  async function save(e: React.FormEvent<HTMLFormElement>){
+    e.preventDefault();setError('');
+    const fail=(message:string)=>{setError(message);toast({variant:'destructive',title:message})};
+    if(!found||!validPlate(plate)||!customer.name.trim()||!customer.phone.trim())return fail('Informe a placa, nome e telefone do cliente.');
+    if(!editing && vehicles.some(v=>normalizePlate(v.plate)===normalizePlate(plate)&&isActive(v)))return fail('Já existe uma ordem ativa para esta placa. Edite a ordem no fluxo.');
+    if(!entry||!Number.isFinite(new Date(entry).getTime())||(due&&new Date(due)<new Date(entry)))return fail('A previsão deve ser posterior à entrada.');
+    if(!legacy && (!items.length || items.some(s=>!s.name.trim()||!Number.isFinite(s.price)||s.price<0)||!Number.isFinite(Number(discount))||Number(discount)<0||cents(Number(discount))>cents(sumServices(items))))return fail('Revise os serviços, valores e desconto.');
+    if(!Number.isFinite(total)||total<0||!Number.isFinite(signalAmount)||signalAmount<0||cents(paid)>cents(total))return fail('O pagamento não pode ultrapassar o total da ordem.');
+    if(signalAmount>0&&(!payDate||!Number.isFinite(new Date(payDate).getTime())))return fail('Informe a data do pagamento.');
+    const now=new Date().toISOString();
+    const newPayments=[...existingPayments,...(signalAmount>0?[{id:makeId(),amount:cents(signalAmount)/100,method,date:new Date(payDate).toISOString()}]:[])];
+    const v:VehicleEntry={
+      ...(editing||{}), id:editing?.id||makeId(),plate:formatPlate(plate),clientName:customer.name.trim(),clientPhone:customer.phone.trim(),
+      make:customer.make.trim(),model:customer.model.trim(),category:customer.category,color:customer.color.trim(),vehicleNotes:customer.vehicleNotes.trim(),
+      services:legacy?editing!.services:items.map(s=>s.name),serviceItems:legacy?undefined:items,discount:legacy?editing!.discount:Number(discount||0),manualTotal:legacy?editing!.manualTotal:finalPrice.trim()!=="" ,value:total,
+      status,entryDate:new Date(entry).toISOString(),dueDate:due?new Date(due).toISOString():undefined,lastStatusUpdate:editing?.status===status?editing.lastStatusUpdate:now,
+      damages,customerRequest:request,arrivalCondition:condition,observations,beforePhotos,afterPhotos,payments:newPayments,
+      paymentMethod:newPayments.length?newPayments[newPayments.length-1].method:undefined,
     };
+    if(!(editing?await updateVehicle(v.id,v,editing):await addVehicle(v)))return fail("Não foi possível confirmar a gravação. Confira o aviso de sincronização no painel.");
+    toast({title:editing?'Ordem atualizada':'Check-in realizado',description:'Ordem registrada com sucesso.'});router.push('/flow');
+  }
 
-    addVehicle(newVehicle);
-    toast({ title: "Check-in Realizado", description: "Veículo entrou no fluxo com sucesso." });
-    router.push('/flow');
-  };
-
-  return (
-    <AppLayout>
-      <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in slide-in-from-right-4 duration-500">
-        <header className="flex items-center justify-between">
-          <div>
-            <h1 className="font-headline text-4xl font-bold tracking-tight">Check-in de <span className="text-primary">Entrada</span></h1>
-            <p className="text-muted-foreground text-lg">Iniciando um novo ciclo de cuidado automotivo.</p>
-          </div>
-          <ClipboardList className="h-10 w-10 text-primary opacity-20" />
-        </header>
-
-        <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Dados e Cliente */}
-          <div className="lg:col-span-4 space-y-6">
-            <Card className="glass-card">
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-3">
-                  <User className="h-5 w-5 text-primary" />
-                  Cliente
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="clientName" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Nome Completo</Label>
-                  <Input id="clientName" name="clientName" placeholder="Ex: Ricardo Santos" required className="bg-secondary/30 h-12 rounded-xl" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="clientPhone" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">WhatsApp</Label>
-                  <Input id="clientPhone" name="clientPhone" placeholder="(11) 98888-7777" required className="bg-secondary/30 h-12 rounded-xl" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="glass-card">
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-3">
-                  <Car className="h-5 w-5 text-primary" />
-                  Veículo
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="plate" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Placa</Label>
-                  <Input id="plate" name="plate" placeholder="MER-COSUL" required className="bg-secondary/30 h-12 rounded-xl uppercase font-black tracking-widest text-xl text-center" />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="make" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Marca</Label>
-                    <Input id="make" name="make" placeholder="Ex: BMW" required className="bg-secondary/30" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="model" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Modelo</Label>
-                    <Input id="model" name="model" placeholder="Ex: 320i" required className="bg-secondary/30" />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="category" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Categoria</Label>
-                  <Select name="category" required>
-                    <SelectTrigger className="bg-secondary/30 h-12 rounded-xl">
-                      <SelectValue placeholder="Selecione o porte" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Hatch">Hatch</SelectItem>
-                      <SelectItem value="Sedan">Sedan</SelectItem>
-                      <SelectItem value="SUV">SUV</SelectItem>
-                      <SelectItem value="Caminhonete">Caminhonete</SelectItem>
-                      <SelectItem value="Moto">Moto</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Serviços e Avarias */}
-          <div className="lg:col-span-8 space-y-6">
-            <Card className="glass-card">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="text-lg flex items-center gap-3">
-                  <ListChecks className="h-5 w-5 text-primary" />
-                  Seleção de Serviços
-                </CardTitle>
-                <div className="text-right">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Total Previsto</p>
-                  <p className="text-2xl font-black text-accent">R$ {totalValue.toFixed(2)}</p>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {services.map(service => (
-                    <div 
-                      key={service.id} 
-                      onClick={() => toggleService(service.name, service.price)}
-                      className={cn(
-                        "p-4 rounded-2xl border transition-all cursor-pointer group flex flex-col justify-between h-24",
-                        selectedServices.includes(service.name) 
-                          ? "bg-primary border-primary shadow-lg shadow-primary/20" 
-                          : "bg-secondary/20 border-white/5 hover:border-primary/50"
-                      )}
-                    >
-                      <span className={cn("font-bold text-sm", selectedServices.includes(service.name) ? "text-white" : "text-foreground")}>{service.name}</span>
-                      <span className={cn("text-[10px] font-black", selectedServices.includes(service.name) ? "text-white/80" : "text-muted-foreground")}>R$ {service.price.toFixed(2)}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-6 p-4 rounded-2xl bg-primary/5 border border-primary/10">
-                   <Label htmlFor="price" className="text-[10px] font-black uppercase tracking-widest text-primary mb-2 block">Ajuste de Valor Final</Label>
-                   <Input id="price" name="price" type="number" placeholder={totalValue.toString()} className="bg-transparent border-none text-3xl font-black p-0 h-auto focus-visible:ring-0" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Card className="glass-card">
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-3">
-                    <AlertTriangle className="h-5 w-5 text-amber-500" />
-                    Checklist Avarias
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-2 custom-scrollbar">
-                    {DAMAGE_PARTS.map(part => (
-                      <div key={part} className="flex items-center space-x-3 p-2 rounded-xl bg-secondary/20 hover:bg-secondary/40 transition-colors">
-                        <Checkbox 
-                          id={`damage-${part}`} 
-                          checked={damages.includes(part)}
-                          onCheckedChange={() => setDamages(prev => prev.includes(part) ? prev.filter(p => p !== part) : [...prev, part])}
-                        />
-                        <label htmlFor={`damage-${part}`} className="text-[10px] font-black uppercase tracking-wider cursor-pointer flex-1">
-                          {part}
-                        </label>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="glass-card">
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-3">
-                    <ClipboardList className="h-5 w-5 text-muted-foreground" />
-                    Observações
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <Textarea name="observations" placeholder="Relate itens deixados no veículo ou solicitações especiais..." className="bg-secondary/30 min-h-[120px] rounded-xl border-white/5" />
-                </CardContent>
-              </Card>
-            </div>
-
-            <Button type="submit" className="w-full h-16 bg-primary hover:bg-primary/90 text-white font-black text-xl rounded-2xl shadow-xl shadow-primary/20 group transition-all">
-              Salvar e Iniciar Ciclo
-              <ChevronRight className="ml-2 h-6 w-6 group-hover:translate-x-2 transition-transform" />
-            </Button>
-          </div>
-        </form>
+  return <AppLayout><div className="max-w-5xl mx-auto space-y-6 animate-in fade-in slide-in-from-right-4 duration-500">
+    <header><h1 className="font-headline text-3xl md:text-4xl font-bold tracking-tight">{editing?'Editar':'Nova'} <span className="text-primary">ordem de serviço</span></h1><p className="text-muted-foreground">Comece pela placa e registre o combinado.</p></header>
+    <Card className="glass-card"><CardHeader><CardTitle className="flex items-center gap-2"><Car className="h-5 w-5 text-primary"/> Localizar veículo</CardTitle></CardHeader><CardContent className="space-y-3">
+      <Label htmlFor="plate">Placa (antiga ou Mercosul)</Label><div className="flex flex-col sm:flex-row gap-2">
+      <Input id="plate" value={plate} onChange={e=>{setPlate(e.target.value.toUpperCase().slice(0,8));setFound(false);setLast(undefined)}} disabled={!!editing} maxLength={8} placeholder="ABC-1234 ou ABC1D23" className="h-14 bg-secondary/30 uppercase font-black tracking-widest text-2xl text-center" autoCapitalize="characters" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();lookup()}}}/>
+      {!editing&&<Button type="button" className="h-14" disabled={!isLoaded} onClick={lookup}><Search className="mr-2 h-4 w-4"/> Localizar / cadastrar</Button>}</div>
+      {found&&!editing&&<div className="rounded-xl bg-primary/10 p-3 text-sm">{last?<><p className="font-semibold">Veículo encontrado · Último atendimento</p><p>{dateBR(last.entryDate)} · {last.services.join(', ')} · {money(last.value)} · Saldo {money(balance(last))}</p>{isActive(last)?<a className="text-primary underline" href={'/vehicles/new?edit='+encodeURIComponent(last.id)}>Editar ordem ativa</a>:<Link className="text-primary underline" href={'/flow?plate='+encodeURIComponent(last.plate)}>Ver histórico completo</Link>}</>:'Veículo novo. Preencha nome e telefone para registrar a chegada.'}</div>}
+      {error&&!found&&<p role="alert" className="text-red-400 text-sm">{error}</p>}
+    </CardContent></Card>
+    {found&&<form onSubmit={save} className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="lg:col-span-4 space-y-5">
+        <Card className="glass-card"><CardHeader><CardTitle className="flex gap-2 items-center text-lg"><User className="text-primary h-5 w-5"/> Cliente e veículo</CardTitle></CardHeader><CardContent className="space-y-3">
+          {!editing&&!last&&vehicles.length>0&&<div className="space-y-1"><Label htmlFor="existingClient">Cliente já cadastrado (opcional)</Label><select id="existingClient" className={selectClass} defaultValue="" onChange={e=>{const previous=vehicles.find(v=>v.id===e.target.value);if(previous)setCustomer(c=>({...c,name:previous.clientName,phone:previous.clientPhone}))}}><option value="">Novo cliente</option>{Array.from(new Map([...vehicles].sort((a,b)=>a.entryDate.localeCompare(b.entryDate)).map(v=>[v.clientPhone.replace(/\D/g,''),v])).values()).map(v=><option key={v.id} value={v.id}>{v.clientName} · {v.clientPhone}</option>)}</select></div>}
+          <Label htmlFor="clientName">Nome do cliente</Label><Input id="clientName" required value={customer.name} onChange={e=>setField('name',e.target.value)} className={control}/>
+          <Label htmlFor="clientPhone">Telefone / WhatsApp</Label><Input id="clientPhone" type="tel" required value={customer.phone} onChange={e=>setField('phone',e.target.value)} className={control}/>
+          <details open={!!editing}><summary className="cursor-pointer text-sm text-primary py-2">Dados complementares</summary><div className="space-y-2">
+          <Label htmlFor="make">Marca</Label><Input id="make" value={customer.make} onChange={e=>setField('make',e.target.value)}/>
+          <Label htmlFor="model">Modelo</Label><Input id="model" value={customer.model} onChange={e=>setField('model',e.target.value)}/>
+          <Label htmlFor="color">Cor</Label><Input id="color" value={customer.color} onChange={e=>setField('color',e.target.value)}/>
+          <Label htmlFor="category">Categoria</Label><select id="category" className={selectClass} value={customer.category} onChange={e=>setField('category',e.target.value)}>{CATEGORIES.map(c=><option key={c}>{c}</option>)}</select>
+          <Label htmlFor="vehicleNotes">Observações permanentes do veículo</Label><Textarea id="vehicleNotes" value={customer.vehicleNotes} onChange={e=>setField('vehicleNotes',e.target.value)}/></div></details>
+        </CardContent></Card>
+        <Card className="glass-card"><CardHeader><CardTitle className="text-lg">Entrada e entrega</CardTitle></CardHeader><CardContent className="space-y-3">
+          <Label htmlFor="entry">Data e hora da entrada</Label><Input id="entry" type="datetime-local" required value={entry} onChange={e=>setEntry(e.target.value)} className={control}/>
+          <Label htmlFor="due">Previsão de entrega</Label><Input id="due" type="datetime-local" value={due} onChange={e=>setDue(e.target.value)} className={control}/>
+          <Label htmlFor="status">Situação</Label><select id="status" value={status} onChange={e=>setStatus(e.target.value as VehicleStatus)} className={selectClass}>{STATUSES.map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}</select>
+        </CardContent></Card>
+        <Card className="glass-card"><CardHeader><CardTitle className="text-lg flex items-center gap-2"><Wallet className="h-5 w-5 text-primary"/> Pagamento</CardTitle></CardHeader><CardContent className="space-y-3">
+          <Label htmlFor="signal">{editing?'Registrar novo pagamento':'Sinal (opcional)'}</Label><Input id="signal" type="number" min="0" step="0.01" value={signal} onChange={e=>setSignal(e.target.value)} placeholder="0,00"/>
+          <Label htmlFor="method">Forma de pagamento</Label><select id="method" className={selectClass} value={method} onChange={e=>setMethod(e.target.value as PaymentMethod)}>{METHODS.map(m=><option key={m}>{m}</option>)}</select>
+          {signalAmount>0&&<><Label htmlFor="payDate">Data e hora do pagamento</Label><Input id="payDate" type="datetime-local" value={payDate} onChange={e=>setPayDate(e.target.value)} required/></>}
+          {existingPayments.map(p=><div key={p.id} className="text-xs flex justify-between"><span>{p.method} · {dateBR(p.date)}</span><span>{money(p.amount)}</span></div>)}
+          <div className="border-t pt-3 space-y-2 text-sm"><div className="flex justify-between"><span>Total</span><b>{money(total)}</b></div><div className="flex justify-between"><span>Recebido</span><b className="text-emerald-400">{money(paid)}</b></div><div className="flex justify-between"><span>Em aberto</span><b className="text-amber-400">{money(Math.max(0,cents(total)-cents(paid))/100)}</b></div></div>
+        </CardContent></Card>
       </div>
-    </AppLayout>
-  );
+      <div className="lg:col-span-8 space-y-5">
+        <Card className="glass-card"><CardHeader><CardTitle className="text-lg flex items-center gap-2"><ListChecks className="h-5 w-5 text-primary"/> Serviços combinados</CardTitle></CardHeader><CardContent className="space-y-4">
+          {legacy?<div className="space-y-2"><p className="text-muted-foreground text-sm">Ordem anterior à atualização. Os preços individuais não foram registrados.</p><p>{editing!.services.join(', ')}</p><Label htmlFor="legacyValue">Valor total registrado</Label><Input id="legacyValue" type="number" min="0" step="0.01" value={legacyValue} onChange={e=>setLegacyValue(e.target.value)}/></div>:<>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{services.filter(s=>s.active!==false).map(s=><button key={s.id} type="button" aria-pressed={items.some(i=>i.id===s.id)} onClick={()=>toggle(s)} className={cn("p-3 rounded-xl text-left border transition-colors",items.some(i=>i.id===s.id)?"bg-primary border-primary text-white":"bg-secondary/30 border-white/5")}><span className="block font-semibold text-sm">{s.name}</span><span className="text-xs">{money(s.price)}{s.durationMinutes?' · '+s.durationMinutes+' min':''}</span></button>)}</div>
+          {items.map((s,i)=><div key={s.id} className="flex gap-2 items-center p-2 bg-secondary/20 rounded-xl"><div className="flex-1 min-w-0"><b className="text-sm break-words">{s.name}</b><p className="text-xs text-muted-foreground">{s.durationMinutes?s.durationMinutes+' min':''}</p></div><Input type="number" aria-label={'Preço de '+s.name} min="0" step="0.01" className="w-24" value={s.price} onChange={e=>setItems(prev=>prev.map((v,j)=>i===j?{...v,price:Number(e.target.value)}:v))}/><Button type="button" variant="ghost" size="icon" aria-label={'Remover '+s.name} onClick={()=>setItems(prev=>prev.filter((_,j)=>i!==j))}><Trash2 className="h-4 w-4"/></Button></div>)}
+          <details><summary className="cursor-pointer text-sm text-primary">Adicionar serviço avulso</summary><div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3"><Input aria-label="Nome do avulso" placeholder="Nome" value={customName} onChange={e=>setCustomName(e.target.value)}/><Input aria-label="Preço do avulso" type="number" min="0" step="0.01" placeholder="R$" value={customPrice} onChange={e=>setCustomPrice(e.target.value)}/><Input aria-label="Duração do avulso em minutos" type="number" min="1" value={customDuration} onChange={e=>setCustomDuration(e.target.value)}/><Button type="button" variant="outline" onClick={addCustom}><Plus className="mr-1 h-4 w-4"/> Adicionar</Button></div></details>
+          <div className="flex justify-between text-sm"><span>Subtotal</span><b>{money(sumServices(items))}</b></div><Label htmlFor="discount">Desconto (R$)</Label><Input id="discount" type="number" min="0" step="0.01" value={discount} onChange={e=>setDiscount(e.target.value)}/>
+          <Label htmlFor="finalPrice">Ajuste de valor final (opcional)</Label><Input id="finalPrice" type="number" min="0" step="0.01" value={finalPrice} onChange={e=>setFinalPrice(e.target.value)} placeholder={String(totalFor(items,Number(discount||0)))}/><p className="text-xs text-muted-foreground">Mantém o ajuste manual do EsteticaPro. Vazio usa o total calculado.</p><div className="text-right text-2xl text-accent font-black">{money(total)}</div></>}
+        </CardContent></Card>
+        <Card className="glass-card"><CardHeader><CardTitle className="text-lg flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-amber-400"/> Condição na entrada</CardTitle></CardHeader><CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">{DAMAGE_PARTS.map(part=><div key={part} className="flex items-center gap-2 text-xs"><Checkbox id={'damage-'+part} checked={damages.some(d=>d.part===part)} onCheckedChange={()=>setDamages(prev=>prev.some(d=>d.part===part)?prev.filter(d=>d.part!==part):[...prev,{part,type:'Avaria registrada'}])}/><label htmlFor={'damage-'+part}>{part}</label></div>)}</div>
+          <Label htmlFor="condition">Detalhes de riscos, avarias e itens deixados</Label><Textarea id="condition" value={condition} onChange={e=>setCondition(e.target.value)}/>
+        </CardContent></Card>
+        <Card className="glass-card"><CardHeader><CardTitle className="text-lg flex items-center gap-2"><ClipboardList className="h-5 w-5 text-primary"/> Anotações</CardTitle></CardHeader><CardContent className="space-y-3">
+          <Label htmlFor="request">Pedido do cliente</Label><Textarea id="request" value={request} onChange={e=>setRequest(e.target.value)}/>
+          <Label htmlFor="observations">Observações internas</Label><Textarea id="observations" value={observations} onChange={e=>setObservations(e.target.value)}/>
+          <p className="text-xs text-muted-foreground">Estas anotações não entram no resumo para WhatsApp.</p>
+        </CardContent></Card>
+        <Card className="glass-card"><CardHeader><CardTitle className="text-lg">Registro fotográfico</CardTitle></CardHeader><CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4"><OrderPhotos label="Antes" photos={beforePhotos} onChange={setBeforePhotos}/><OrderPhotos label="Depois" photos={afterPhotos} onChange={setAfterPhotos}/></CardContent></Card>
+        {error&&<div role="alert" className="p-3 bg-red-500/10 rounded-xl text-red-400">{error}</div>}
+        <Button disabled={isSaving} type="submit" className="w-full h-14 text-lg font-black rounded-2xl">{editing?'Salvar alterações':'Salvar ordem de serviço'}<ChevronRight className="ml-2 h-5 w-5"/></Button>
+      </div>
+    </form>}
+  </div></AppLayout>;
 }

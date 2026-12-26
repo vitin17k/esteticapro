@@ -1,273 +1,90 @@
+"use client";
 
-"use client"
-
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { AppLayout } from '@/components/layout/app-layout';
-import { 
-  Search, 
-  MessageCircle, 
-  Car, 
-  ArrowRight,
-  RefreshCw,
-  Clock,
-  Wrench,
-  PackageCheck,
-  Trash2,
-  Wallet,
-  Calendar
-} from 'lucide-react';
+import { Search, MessageCircle, Car, Clock, Wrench, PackageCheck, RefreshCw, Wallet, Calendar, PlusCircle, XCircle, ClipboardList } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { VehicleEntry, VehicleStatus, PaymentMethod } from '@/lib/types';
-import { generateCarReadyWhatsAppMessage } from '@/ai/flows/car-ready-whatsapp-message-generation';
 import { useToast } from '@/hooks/use-toast';
 import { useData } from '@/context/data-context';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription
-} from "@/components/ui/dialog";
+import { balance, cents, dateBR, dateTimeInput, isActive, isLate, localDate, matchesOrder, money, paymentState, paymentsFor, received, statusLabel, summaryFor } from '@/lib/order-utils';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
-const STATUS_COLUMNS: { label: VehicleStatus, icon: any, color: string }[] = [
-  { label: 'Na Fila', icon: Clock, color: 'text-muted-foreground border-muted/20' },
-  { label: 'Em Lavagem/Serviço', icon: Wrench, color: 'text-orange-400 border-orange-400/20' },
-  { label: 'Pronto para Entrega', icon: PackageCheck, color: 'text-emerald-400 border-emerald-400/20' },
-  { label: 'Entregue', icon: RefreshCw, color: 'text-primary border-primary/20' },
-];
+const STATUS_COLUMNS = [
+  { label:'Agendado',icon:Calendar,color:'text-blue-400 border-blue-400/20' },
+  { label:'Na Fila',icon:Clock,color:'text-muted-foreground border-muted/20' },
+  { label:'Em Lavagem/Serviço',icon:Wrench,color:'text-orange-400 border-orange-400/20' },
+  { label:'Pronto para Entrega',icon:PackageCheck,color:'text-emerald-400 border-emerald-400/20' },
+  { label:'Entregue',icon:RefreshCw,color:'text-primary border-primary/20' },
+  { label:'Cancelado',icon:XCircle,color:'text-red-400 border-red-400/20' },
+] as const;
+const PAYMENT_METHODS: PaymentMethod[]=['Pix','Espécie','Crédito','Débito','Outro'];
+const selectClass='w-full bg-secondary/50 border border-white/10 rounded-xl h-11 px-3 text-sm';
 
-const PAYMENT_METHODS: PaymentMethod[] = ['Espécie', 'Pix', 'Crédito', 'Débito'];
-
-export default function FlowPage() {
-  const { toast } = useToast();
-  const { vehicles, updateVehicle, deleteVehicle } = useData();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [loadingMsg, setLoadingMsg] = useState<string | null>(null);
-  
-  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
-
-  const filteredVehicles = useMemo(() => {
-    return vehicles.filter(v => 
-      v.plate.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      v.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      v.model.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-  }, [vehicles, searchTerm]);
-
-  const getTimeInStatus = (vehicle: VehicleEntry) => {
-    const start = new Date(vehicle.lastStatusUpdate || vehicle.entryDate).getTime();
-    const now = new Date().getTime();
-    const diffMinutes = Math.floor((now - start) / (1000 * 60));
-    
-    if (diffMinutes < 60) return `${diffMinutes}m`;
-    const hours = Math.floor(diffMinutes / 60);
-    return `${hours}h ${diffMinutes % 60}m`;
-  };
-
-  const moveVehicle = (id: string, newStatus: VehicleStatus) => {
-    if (newStatus === 'Entregue') {
-      setSelectedVehicleId(id);
-      setPaymentModalOpen(true);
-      return;
-    }
-    
-    updateVehicle(id, { 
-      status: newStatus,
-      lastStatusUpdate: new Date().toISOString()
-    });
-    toast({
-      title: "Status Atualizado",
-      description: `Veículo movido para ${newStatus}`,
-    });
-  };
-
-  const handleFinalizeDelivery = (method: PaymentMethod) => {
-    if (selectedVehicleId) {
-      updateVehicle(selectedVehicleId, { 
-        status: 'Entregue',
-        paymentMethod: method,
-        lastStatusUpdate: new Date().toISOString()
-      });
-      toast({
-        title: "Veículo Entregue",
-        description: `Pagamento registrado via ${method}`,
-      });
-      setPaymentModalOpen(false);
-      setSelectedVehicleId(null);
-    }
-  };
-
-  const handleWhatsAppNotify = async (vehicle: VehicleEntry) => {
-    try {
-      setLoadingMsg(vehicle.id);
-      const result = await generateCarReadyWhatsAppMessage({
-        customerName: vehicle.clientName,
-        vehicleModel: vehicle.model,
-      });
-      
-      const whatsappUrl = `https://wa.me/${vehicle.clientPhone.replace(/\D/g, '')}?text=${encodeURIComponent(result.whatsappMessage)}`;
-      window.open(whatsappUrl, '_blank');
-      
-      toast({ title: "Mensagem Gerada", description: "Abrindo o WhatsApp..." });
-    } catch (error) {
-      toast({ variant: "destructive", title: "Erro na IA" });
-    } finally {
-      setLoadingMsg(null);
-    }
-  };
-
-  return (
-    <AppLayout>
-      <div className="space-y-8 h-full flex flex-col animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="font-headline text-4xl font-bold tracking-tight">Fluxo de Trabalho 📊</h1>
-            <p className="text-muted-foreground">Arraste e gerencie o progresso operacional.</p>
-          </div>
-          <div className="relative w-full md:w-80">
-            <Search className="absolute left-4 top-3.5 h-4 w-4 text-muted-foreground" />
-            <Input 
-              placeholder="Placa, cliente ou modelo..." 
-              className="pl-12 h-12 bg-secondary/50 border-white/5 rounded-2xl" 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-        </header>
-
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 overflow-x-auto pb-6 scrollbar-hide">
-          {STATUS_COLUMNS.map((col) => (
-            <div key={col.label} className="flex flex-col gap-6 min-w-[300px]">
-              <div className={cn("flex items-center justify-between p-4 rounded-2xl border bg-secondary/20 font-bold", col.color)}>
-                <div className="flex items-center gap-2">
-                  <col.icon className="h-5 w-5" />
-                  <span className="tracking-tight">{col.label}</span>
-                </div>
-                <Badge variant="secondary" className="bg-background/50 rounded-lg">
-                  {filteredVehicles.filter(v => v.status === col.label).length}
-                </Badge>
-              </div>
-
-              <div className="flex flex-col gap-4">
-                {filteredVehicles
-                  .filter(v => v.status === col.label)
-                  .map((vehicle) => (
-                    <Card key={vehicle.id} className="glass-card hover:border-primary/50 transition-all duration-300 group">
-                      <CardContent className="p-5 space-y-4">
-                        <div className="flex justify-between items-start">
-                          <Badge className="bg-primary/20 text-primary hover:bg-primary/30 font-black border-none px-2 py-1 rounded-lg">
-                            {vehicle.plate}
-                          </Badge>
-                          <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                             <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive/70 hover:text-destructive hover:bg-destructive/10" onClick={() => {
-                               if (confirm('Remover veículo?')) deleteVehicle(vehicle.id);
-                             }}>
-                               <Trash2 className="h-3.5 w-3.5" />
-                             </Button>
-                          </div>
-                        </div>
-                        
-                        <div>
-                          <p className="font-black text-xl leading-tight tracking-tight">{vehicle.model}</p>
-                          <p className="text-sm text-muted-foreground mt-0.5">{vehicle.clientName}</p>
-                        </div>
-
-                        <div className="flex flex-wrap gap-1.5">
-                          {vehicle.services.map(s => (
-                            <span key={s} className="text-[10px] bg-primary/5 px-2 py-1 rounded-md text-primary/80 font-bold uppercase tracking-wider">
-                              {s}
-                            </span>
-                          ))}
-                        </div>
-
-                        <div className="pt-4 border-t border-white/5 flex items-center justify-between">
-                          <div className="flex flex-col">
-                            <p className="text-sm font-black text-accent">R$ {vehicle.value.toFixed(2)}</p>
-                            <div className="flex items-center gap-1.5 mt-1">
-                              <Clock className="h-3 w-3 text-muted-foreground" />
-                              <span className="text-[10px] text-muted-foreground font-bold">{getTimeInStatus(vehicle)}</span>
-                            </div>
-                          </div>
-                          <div className="flex gap-2">
-                             {col.label === 'Pronto para Entrega' && (
-                               <Button 
-                                size="icon" 
-                                variant="outline" 
-                                className="h-10 w-10 rounded-xl text-emerald-400 border-emerald-400/30 hover:bg-emerald-400/10 shadow-lg shadow-emerald-500/10"
-                                onClick={() => handleWhatsAppNotify(vehicle)}
-                                disabled={loadingMsg === vehicle.id}
-                               >
-                                 <MessageCircle className={cn("h-5 w-5", loadingMsg === vehicle.id && "animate-pulse")} />
-                               </Button>
-                             )}
-                             {col.label !== 'Entregue' && (
-                               <Button 
-                                size="icon" 
-                                variant="secondary" 
-                                className="h-10 w-10 rounded-xl bg-primary text-white hover:bg-primary/80 shadow-lg shadow-primary/20" 
-                                onClick={() => {
-                                  const nextIdx = STATUS_COLUMNS.findIndex(s => s.label === col.label) + 1;
-                                  if (nextIdx < STATUS_COLUMNS.length) moveVehicle(vehicle.id, STATUS_COLUMNS[nextIdx].label);
-                                }}
-                               >
-                                 <ArrowRight className="h-5 w-5" />
-                               </Button>
-                             )}
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                {filteredVehicles.filter(v => v.status === col.label).length === 0 && (
-                  <div className="border-2 border-dashed border-white/5 rounded-3xl p-10 flex flex-col items-center justify-center text-muted-foreground/20">
-                    <Car className="h-10 w-10 mb-3" />
-                    <span className="text-xs font-bold uppercase tracking-widest">Coluna Vazia</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <Dialog open={paymentModalOpen} onOpenChange={setPaymentModalOpen}>
-        <DialogContent className="glass-card max-w-sm border-white/10">
-          <DialogHeader className="space-y-3">
-            <div className="mx-auto bg-primary/10 p-3 rounded-2xl w-fit">
-              <Wallet className="h-8 w-8 text-primary" />
-            </div>
-            <DialogTitle className="text-2xl font-headline text-center">Finalizar Entrega</DialogTitle>
-            <DialogDescription className="text-center">
-              Como o cliente realizou o pagamento hoje?
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="grid grid-cols-2 gap-4 py-6">
-            {PAYMENT_METHODS.map((method) => (
-              <Button
-                key={method}
-                variant="outline"
-                className="h-20 flex flex-col gap-2 font-black text-xs hover:border-primary hover:text-primary transition-all rounded-2xl bg-secondary/50 border-white/5"
-                onClick={() => handleFinalizeDelivery(method)}
-              >
-                {method}
-              </Button>
-            ))}
-          </div>
-
-          <DialogFooter>
-            <Button variant="ghost" className="w-full text-muted-foreground" onClick={() => setPaymentModalOpen(false)}>
-              Cancelar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </AppLayout>
-  );
+export default function FlowPage(){
+  const {toast}=useToast();const {vehicles,updateVehicle,isLoaded,isSaving}=useData();
+  const [search,setSearch]=useState('');const [status,setStatus]=useState('');const [payment,setPayment]=useState('');
+  const [start,setStart]=useState('');const [end,setEnd]=useState('');const [showAll,setShowAll]=useState(false);
+  const [selected,setSelected]=useState<string|null>(null);const [amount,setAmount]=useState('');const [method,setMethod]=useState<PaymentMethod>('Pix');
+  const [payDate,setPayDate]=useState('');const [payError,setPayError]=useState('');const [historyId,setHistoryId]=useState<string|null>(null);const [copyFallback,setCopyFallback]=useState('');
+  useEffect(()=>{const q=new URLSearchParams(window.location.search).get('plate');if(q){setSearch(q);setShowAll(true)}},[]);
+  const now=Date.now();
+  const filtered=useMemo(()=>vehicles.filter(v=>(showAll||!!search.trim()||!!status||!!payment||!!start||!!end||isActive(v))&&matchesOrder(v,search)&&(!status||v.status===status)&&(!payment||paymentState(v)===payment)&&(!start||localDate(new Date(v.entryDate))>=start)&&(!end||localDate(new Date(v.entryDate))<=end)).sort((a,b)=>Number(!isActive(a))-Number(!isActive(b))||(isActive(a)?(a.dueDate||'9999').localeCompare(b.dueDate||'9999'):b.entryDate.localeCompare(a.entryDate))),[vehicles,showAll,search,status,payment,start,end]);
+  const active=vehicles.filter(isActive);const overdue=active.filter(v=>isLate(v,now)).length;const outstanding=vehicles.filter(v=>v.status!=='Cancelado').reduce((s,v)=>s+cents(balance(v)),0)/100;
+  const selection=vehicles.find(v=>v.id===selected);const details=vehicles.find(v=>v.id===historyId);
+  async function move(v:VehicleEntry,next:VehicleStatus){
+    if(v.status===next)return;
+    if(next==='Entregue'&&balance(v)>0&&!confirm('Esta ordem ainda tem '+money(balance(v))+' em aberto. Confirmar entrega sem quitar?'))return;
+    if(next==='Cancelado'&&!confirm('Cancelar esta ordem? O histórico e os pagamentos serão preservados.'))return;
+    if(!await updateVehicle(v.id,{status:next,lastStatusUpdate:new Date().toISOString(),payments:paymentsFor(v)},v))return toast({variant:'destructive',title:'Não foi possível salvar'});
+    toast({title:'Status atualizado',description:statusLabel(next)});
+  }
+  function openPay(v:VehicleEntry){setSelected(v.id);setAmount('');setMethod('Pix');setPayDate(dateTimeInput());setPayError('')}
+  async function addPayment(e:React.FormEvent){e.preventDefault();if(!selection)return;
+    const amt=Number(amount);if(!Number.isFinite(amt)||cents(amt)<=0||cents(amt)>cents(balance(selection))){setPayError('Informe um valor positivo que não ultrapasse o saldo.');return}
+    if(!payDate||!Number.isFinite(new Date(payDate).getTime())){setPayError('Informe a data do pagamento.');return}
+    const record={id:crypto.randomUUID(),amount:cents(amt)/100,method,date:new Date(payDate).toISOString()};
+    if(!await updateVehicle(selection.id,{payments:[...paymentsFor(selection),record],paymentMethod:method},selection)){setPayError('Não foi possível salvar o pagamento.');return}
+    toast({title:'Pagamento registrado'});setSelected(null);
+  }
+  async function copy(v:VehicleEntry){const text=summaryFor(v);try{await navigator.clipboard.writeText(text);toast({title:'Resumo copiado',description:'Cole no WhatsApp. Nenhuma anotação interna foi incluída.'})}catch{setCopyFallback(text)}}
+  function notify(v:VehicleEntry){const num=v.clientPhone.replace(/\D/g,'');const phone=num.length===10||num.length===11?'55'+num:num;if(phone.length<12||phone.length>13){toast({variant:'destructive',title:'Confira o telefone do cliente'});return}const msg='Olá, '+v.clientName+'! Seu '+(v.model||'veículo')+' ('+v.plate+') está pronto para retirada. '+(balance(v)>0?'Saldo a receber: '+money(balance(v))+'.':'Obrigado pela preferência!');window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(msg),'_blank','noopener,noreferrer')}
+  function renderCard(v:VehicleEntry){const late=isLate(v,now);return <Card key={v.id} className={cn('glass-card hover:border-primary/40 transition-all',late&&'border-red-500/60')}><CardContent className="p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2"><Badge className="bg-primary/20 text-primary font-black px-2 py-1 rounded-lg">{v.plate}</Badge>{late&&<Badge variant="destructive">Atrasado</Badge>}</div>
+      <div><p className="font-black text-lg leading-tight">{[v.make,v.model].filter(Boolean).join(' ')||'Veículo'}</p><p className="text-sm text-muted-foreground">{v.clientName}</p></div>
+      <div className="flex flex-wrap gap-1">{v.services.map((s,i)=><span key={i} className="text-xs bg-primary/10 px-2 py-1 rounded-md text-primary">{s}</span>)}</div>
+      <div className="text-xs text-muted-foreground"><Clock className="inline h-3 w-3 mr-1"/> Entrega: {dateBR(v.dueDate)}</div>
+      <div className="border-t pt-3 flex justify-between gap-2 items-center text-sm"><div><b className="text-accent">{money(v.value)}</b><p className="text-xs">Saldo {money(balance(v))}</p></div><Badge variant={balance(v)>0?'secondary':'outline'} className={balance(v)>0?'text-amber-400':'text-emerald-400'}>{paymentState(v)}</Badge></div>
+      <select disabled={isSaving} aria-label={'Status '+v.plate} className={selectClass} value={v.status} onChange={e=>move(v,e.target.value as VehicleStatus)}>{STATUS_COLUMNS.map(s=><option key={s.label} value={s.label}>{statusLabel(s.label)}</option>)}</select>
+      <div className="grid grid-cols-2 gap-2"><Button variant="secondary" className="h-10" onClick={()=>setHistoryId(v.id)}><ClipboardList className="h-4 w-4 mr-1"/> Detalhes</Button><Button className="h-10" asChild><Link href={'/vehicles/new?edit='+encodeURIComponent(v.id)}>Editar OS</Link></Button>{balance(v)>0&&v.status!=='Cancelado'&&<Button variant="outline" className="h-10 col-span-2" onClick={()=>openPay(v)}><Wallet className="h-4 w-4 mr-1"/> Registrar pagamento</Button>}<Button variant="ghost" className="h-10 col-span-2" onClick={()=>copy(v)}><MessageCircle className="h-4 w-4 mr-1"/> Copiar resumo</Button>{v.status==='Pronto para Entrega'&&<Button variant="outline" className="h-10 col-span-2 text-emerald-400" onClick={()=>notify(v)}>Avisar retirada no WhatsApp</Button>}</div>
+    </CardContent></Card>}
+  return <AppLayout><div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><h1 className="font-headline text-3xl md:text-4xl font-bold">Fluxo de <span className="text-primary">trabalho</span></h1><p className="text-muted-foreground">Acompanhe o pátio, prazos e recebimentos.</p></div><Button asChild className="h-12 rounded-xl"><Link href="/vehicles/new"><PlusCircle className="mr-2 h-5 w-5"/> Nova ordem de serviço</Link></Button></header>
+    <div className="grid grid-cols-3 gap-2">{[['Em atendimento',active.length],['Atrasados',overdue],['A receber',money(outstanding)]].map(([title,value],i)=><Card key={title} className="glass-card"><CardContent className="p-3"><p className="text-xs text-muted-foreground">{title}</p><p className={cn('text-lg md:text-2xl font-black break-words',i===1&&overdue>0?'text-red-400':'text-foreground')}>{value}</p></CardContent></Card>)}</div>
+    <Card className="glass-card"><CardContent className="p-4 space-y-3"><div className="relative"><Search className="absolute left-3 top-3.5 h-5 w-5 text-muted-foreground"/><Input className="pl-11 h-12 rounded-xl" aria-label="Pesquisar placa, cliente ou telefone" placeholder="Pesquisar placa, cliente ou telefone" value={search} onChange={e=>setSearch(e.target.value)}/></div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <div><Label htmlFor="filterStatus">Status</Label><select id="filterStatus" value={status} onChange={e=>setStatus(e.target.value)} className={selectClass}><option value="">Todos</option>{STATUS_COLUMNS.map(s=><option key={s.label} value={s.label}>{statusLabel(s.label)}</option>)}</select></div>
+        <div><Label htmlFor="filterPayment">Pagamento</Label><select id="filterPayment" value={payment} onChange={e=>setPayment(e.target.value)} className={selectClass}><option value="">Todos</option>{['Em aberto','Parcial','Quitado'].map(s=><option key={s}>{s}</option>)}</select></div>
+        <div><Label htmlFor="from">De</Label><Input id="from" type="date" value={start} onChange={e=>setStart(e.target.value)} className="h-11"/></div><div><Label htmlFor="to">Até</Label><Input id="to" type="date" value={end} onChange={e=>setEnd(e.target.value)} className="h-11"/></div>
+      </div><div className="flex items-center justify-between gap-2"><label className="text-sm flex gap-2 items-center"><input type="checkbox" checked={showAll} onChange={e=>setShowAll(e.target.checked)}/> Incluir entregues e cancelados</label><Button variant="ghost" onClick={()=>{setSearch('');setStatus('');setPayment('');setStart('');setEnd('');setShowAll(false)}}>Limpar</Button></div>
+    </CardContent></Card>
+    <p className="text-muted-foreground text-xs">{filtered.length} ordens · Ativas ordenadas por previsão dentro de cada coluna.</p>
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">{STATUS_COLUMNS.filter(col=>filtered.some(v=>v.status===col.label)||(showAll||!search&&!status&&!payment&&!start&&!end)&&!['Entregue','Cancelado'].includes(col.label)).map(col=><section key={col.label} className="min-w-0 space-y-3"><div className={cn("flex items-center justify-between p-3 rounded-xl border bg-secondary/20 font-bold",col.color)}><div className="flex items-center gap-2"><col.icon className="h-5 w-5"/>{statusLabel(col.label)}</div><Badge variant="secondary">{filtered.filter(v=>v.status===col.label).length}</Badge></div>{filtered.filter(v=>v.status===col.label).map(renderCard)}{!filtered.some(v=>v.status===col.label)&&<div className="border border-dashed rounded-xl text-center p-5 text-muted-foreground text-sm">Nenhum veículo</div>}</section>)}</div>
+    {isLoaded&&!filtered.length&&<div className="text-center border border-dashed rounded-xl p-8 text-muted-foreground"><Car className="h-8 w-8 mx-auto mb-3"/>Nenhuma ordem encontrada.</div>}
+  </div>
+  <Dialog open={!!selection} onOpenChange={open=>{if(!open)setSelected(null)}}><DialogContent className="glass-card max-w-sm"><DialogHeader><DialogTitle>Registrar pagamento</DialogTitle><DialogDescription>{selection?.plate} · Saldo {money(selection?balance(selection):0)}</DialogDescription></DialogHeader><form onSubmit={addPayment} className="space-y-3"><Label htmlFor="payAmount">Valor (R$)</Label><Input id="payAmount" type="number" min=".01" step=".01" required value={amount} onChange={e=>setAmount(e.target.value)}/><Label htmlFor="payMethod">Forma</Label><select id="payMethod" className={selectClass} value={method} onChange={e=>setMethod(e.target.value as PaymentMethod)}>{PAYMENT_METHODS.map(m=><option key={m}>{m}</option>)}</select><Label htmlFor="paymentDate">Data e hora</Label><Input id="paymentDate" type="datetime-local" value={payDate} onChange={e=>setPayDate(e.target.value)} required/>{payError&&<p role="alert" className="text-red-400 text-sm">{payError}</p>}<Button type="button" variant="outline" className="w-full" onClick={()=>setAmount(String(selection?balance(selection):0))}>Quitar saldo</Button><Button disabled={isSaving} className="w-full" type="submit">Salvar pagamento</Button></form></DialogContent></Dialog>
+  <Dialog open={!!details} onOpenChange={open=>{if(!open)setHistoryId(null)}}><DialogContent className="glass-card max-w-lg max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>Ordem · {details?.plate}</DialogTitle><DialogDescription>{details?.clientName} · {dateBR(details?.entryDate)}</DialogDescription></DialogHeader>{details&&<div className="space-y-3 text-sm">
+    <p>{details.make} {details.model} {details.color} · {statusLabel(details.status)}</p><p><b>Serviços:</b> {details.services.join(', ')}</p>{details.serviceItems?.map(s=><div key={s.id} className="flex justify-between"><span>{s.name}</span><span>{money(s.price)}</span></div>)}<p><b>Total:</b> {money(details.value)} · Desconto {money(details.discount||0)}</p><p><b>Recebido:</b> {money(received(details))} · <b>Saldo:</b> {money(balance(details))}</p>{paymentsFor(details).map(p=><p key={p.id} className="text-muted-foreground">{dateBR(p.date)} · {p.method} · {money(p.amount)}</p>)}
+    <p><b>Pedido:</b> {details.customerRequest||'—'}</p><p><b>Condição na entrada:</b> {details.arrivalCondition||'—'}</p><p><b>Avarias:</b> {details.damages.map(d=>d.part+': '+d.type).join('; ')||'—'}</p><p><b>Observações internas:</b> {details.observations||'—'}</p><p><b>Observações do veículo:</b> {details.vehicleNotes||'—'}</p>
+    {[['Antes',details.beforePhotos||[]],['Depois',details.afterPhotos||[]]].map(([label,photos])=><div key={label as string}><p className="font-bold">{label as string}</p><div className="grid grid-cols-2 gap-2">{(photos as string[]).map((src,i)=><img key={i} src={src} alt={(label as string)+' '+(i+1)} className="rounded-lg w-full"/>)}</div></div>)}
+    <Button className="w-full" asChild><Link href={'/vehicles/new?edit='+encodeURIComponent(details.id)}>Editar ordem</Link></Button><Button variant="outline" className="w-full" asChild><Link href={'/vehicles/new?plate='+encodeURIComponent(details.plate)}>Nova ordem deste veículo</Link></Button>
+  </div>}</DialogContent></Dialog>
+  <Dialog open={!!copyFallback} onOpenChange={open=>{if(!open)setCopyFallback('')}}><DialogContent><DialogHeader><DialogTitle>Resumo para WhatsApp</DialogTitle></DialogHeader><textarea aria-label="Resumo" readOnly className="w-full rounded-xl bg-secondary p-3 min-h-48" value={copyFallback}/></DialogContent></Dialog>
+  </AppLayout>;
 }
