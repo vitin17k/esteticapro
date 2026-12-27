@@ -17,7 +17,7 @@ export default function Dashboard(){
  const [moreMetrics,setMoreMetrics]=useState(false);const [search,setSearch]=useState(''),[period,setPeriod]=useState<Period>('month'),[now,setNow]=useState(Date.now());
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),30000);return()=>clearInterval(t)},[]);
  const d=new Date(now),today=localDate(d),m=dashboardMetrics(vehicles,employees,company,period,d);
- const periodQuery=new URLSearchParams({all:'1',from:m.from,to:m.to}).toString();
+ const periodQuery=new URLSearchParams({all:'1',valid:'1',from:m.from,to:m.to}).toString();
  const financeQuery=new URLSearchParams({from:m.from,to:m.to}).toString();
  const finance='/finance?'+financeQuery;
  const orders=[...m.active].sort((a,b)=>Number(isLate(b,now))-Number(isLate(a,now))||(a.dueDate||'9999').localeCompare(b.dueDate||'9999'));

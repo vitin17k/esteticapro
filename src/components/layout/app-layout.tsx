@@ -2,7 +2,7 @@
 import React,{useEffect} from 'react';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
-import {LayoutDashboard,PlusCircle,Kanban,Users,Settings,LogOut,Car,ChevronRight,Cloud,CloudOff,RefreshCw,ShieldCheck,Loader2,ContactRound,CalendarDays,Wallet,Menu,Home} from 'lucide-react';
+import {LayoutDashboard,PlusCircle,Kanban,Users,Settings,LogOut,Car,ChevronRight,Cloud,CloudOff,RefreshCw,ShieldCheck,Loader2,ContactRound,CalendarDays,Wallet,Menu,Home,ClipboardList} from 'lucide-react';
 import {cn} from '@/lib/utils';
 import {Button} from '@/components/ui/button';
 import {useData} from '@/context/data-context';
@@ -13,8 +13,9 @@ const NAV_ITEMS=[
   {label:'Pátio',href:'/flow',icon:Kanban},
   {label:'Agenda',href:'/agenda',icon:CalendarDays},
   {label:'Financeiro',href:'/finance',icon:Wallet},
-  {label:'Clientes',href:'/clients',icon:ContactRound,CalendarDays,Wallet,Menu,Home},
+  {label:'Clientes',href:'/clients',icon:ContactRound,CalendarDays,Wallet,Menu,Home,ClipboardList},
   {label:'Equipe',href:'/employees',icon:Users},
+  {label:'Orçamentos',href:'/quotes',icon:ClipboardList},
   {label:'Ajustes',href:'/settings',icon:Settings},
 ];
 

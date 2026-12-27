@@ -17,6 +17,7 @@ import { VehicleCategory, VehicleEntry, VehicleStatus, PaymentMethod, ServiceSna
 import { phoneKey, balance, cents, dateBR, dateTimeInput, formatPlate, historyFor, isActive, money, normalizePlate, paymentsFor, received, statusLabel, sumServices, totalFor, validPlate } from '@/lib/order-utils';
 import { OrderPhotos } from '@/components/order-photos';
 import { cn } from '@/lib/utils';
+import { reservationConflicts,qualityPending } from '@/lib/operations';
 
 const DAMAGE_PARTS = ['Capô','Para-choque Dianteiro','Teto','Porta Dianteira Esq.','Porta Traseira Esq.','Para-lama Dianteiro Esq.','Para-lama Traseiro Esq.','Porta Dianteira Dir.','Porta Traseira Dir.','Para-lama Dianteiro Dir.','Para-lama Traseiro Dir.','Tampa Porta-malas','Para-choque Traseiro','Interior','Parabrisa'];
 const CATEGORIES: VehicleCategory[] = ['Hatch','Sedan','SUV','Caminhonete','Moto'];
@@ -29,8 +30,8 @@ const makeId = () => crypto.randomUUID();
 export default function NewVehiclePage() {
   const { toast } = useToast();
   const router = useRouter();
-  const { vehicles, employees, services, isLoaded, isSaving, addVehicle, updateVehicle } = useData();
-  const [step,setStep]=useState(0);const [responsible,setResponsible]=useState('');const [dirty,setDirty]=useState(false);
+  const { vehicles, employees, services, company, isLoaded, isSaving, addVehicle, updateVehicle } = useData();
+  const [boxId,setBoxId]=useState('');const [step,setStep]=useState(0);const [responsible,setResponsible]=useState('');const [dirty,setDirty]=useState(false);
   const [editing, setEditing] = useState<VehicleEntry | null>(null);
   const [plate, setPlate] = useState('');
   const [found, setFound] = useState(false);
@@ -73,14 +74,14 @@ export default function NewVehiclePage() {
     if(id && !v) {setError('Ordem não localizada. Volte ao fluxo para pesquisar novamente.');setInitialized(true);return}
     setEntry(dateTimeInput());setPayDate(dateTimeInput()); setInitialized(true);
     if(v){
-      setEditing(v);setStep(2);setResponsible(v.responsibleId||''); setPlate(formatPlate(v.plate)); setFound(true); prefill(v);
+      setEditing(v);setBoxId(v.boxId||'');setStep(2);setResponsible(v.responsibleId||''); setPlate(formatPlate(v.plate)); setFound(true); prefill(v);
       setItems(v.serviceItems||[]);setLegacyValue(String(v.value));setDiscount(String(v.discount||0));if(v.manualTotal||v.serviceItems&&cents(v.value)!==cents(totalFor(v.serviceItems,v.discount||0)))setFinalPrice(String(v.value));
       setDamages(v.damages||[]);setBeforePhotos(v.beforePhotos||[]);setAfterPhotos(v.afterPhotos||[]);
       setEntry(dateTimeInput(new Date(v.entryDate)));setDue(v.dueDate?dateTimeInput(new Date(v.dueDate)):'');
       setStatus(v.status);setRequest(v.customerRequest||'');setCondition(v.arrivalCondition||'');setObservations(v.observations||'');
     } else {
       const p = new URLSearchParams(window.location.search).get('plate');
-      if(p){setPlate(formatPlate(p));const existing=historyFor(vehicles,p)[0];setLast(existing);if(existing)prefill(existing);setFound(validPlate(p));}const scheduled=new URLSearchParams(window.location.search).get('date');if(scheduled&&/^\d{4}-\d{2}-\d{2}$/.test(scheduled)){setEntry(scheduled+'T09:00');setStatus('Agendado');}
+      if(p){setPlate(formatPlate(p));const existing=historyFor(vehicles,p)[0];setLast(existing);if(existing)prefill(existing);setFound(validPlate(p));}const box=new URLSearchParams(window.location.search).get('box');if(box)setBoxId(box);const scheduled=new URLSearchParams(window.location.search).get('date');if(scheduled&&/^\d{4}-\d{2}-\d{2}$/.test(scheduled)){setEntry(scheduled+'T09:00');setStatus('Agendado');}
     }
   },[isLoaded,initialized,vehicles]);
 
@@ -109,16 +110,24 @@ export default function NewVehiclePage() {
     if(!Number.isFinite(total)||total<0||!Number.isFinite(signalAmount)||signalAmount<0||cents(paid)>cents(total))return fail('O pagamento não pode ultrapassar o total da ordem.');
     if(signalAmount>0&&(!payDate||!Number.isFinite(new Date(payDate).getTime())))return fail('Informe a data do pagamento.');
     const now=new Date().toISOString();
+    const entryISO=editing&&entry===dateTimeInput(new Date(editing.entryDate))?editing.entryDate:new Date(entry).toISOString();const dueISO=due?(editing?.dueDate&&due===dateTimeInput(new Date(editing.dueDate))?editing.dueDate:new Date(due).toISOString()):undefined;
     const newPayments=[...existingPayments,...(signalAmount>0?[{id:makeId(),amount:cents(signalAmount)/100,method,date:new Date(payDate).toISOString()}]:[])];
     const v:VehicleEntry={
       ...(editing||{}), id:editing?.id||makeId(),plate:formatPlate(plate),clientName:customer.name.trim(),clientPhone:customer.phone.trim(),
       make:customer.make.trim(),model:customer.model.trim(),category:customer.category,color:customer.color.trim(),vehicleNotes:customer.vehicleNotes.trim(),
       services:legacy?editing!.services:items.map(s=>s.name),serviceItems:legacy?undefined:items,discount:legacy?editing!.discount:Number(discount||0),manualTotal:legacy?editing!.manualTotal:finalPrice.trim()!=="" ,value:total,
-      status,entryDate:new Date(entry).toISOString(),dueDate:due?new Date(due).toISOString():undefined,lastStatusUpdate:editing?.status===status?editing.lastStatusUpdate:now,
-      responsibleId:responsible||undefined,damages,customerRequest:request,arrivalCondition:condition,observations,beforePhotos,afterPhotos,payments:newPayments,
+      status,entryDate:entryISO,dueDate:dueISO,lastStatusUpdate:editing?.status===status?editing.lastStatusUpdate:now,
+      boxId:boxId||undefined,plannedStart:status==='Agendado'?entryISO:editing?.plannedStart,appointmentConfirmedAt:editing?.status==='Agendado'&&editing.entryDate!==entryISO?undefined:editing?.appointmentConfirmedAt,responsibleId:responsible||undefined,damages,customerRequest:request,arrivalCondition:condition,observations,beforePhotos,afterPhotos,payments:newPayments,
       paymentMethod:newPayments.length?newPayments.filter(p=>!p.voidedAt).at(-1)?.method:undefined,
     };
-    if(!(editing?await updateVehicle(v.id,v,editing):await addVehicle(v)))return fail("Não foi possível confirmar a gravação. Confira o aviso de sincronização no painel.");
+    const reasons:string[]=[];
+    const ask=(message:string)=>{const answer=prompt(message)?.trim();if(!answer)return false;reasons.push(answer);return true};
+    if(editing&&editing.status!==status&&['Pronto para Entrega','Entregue'].includes(status)&&qualityPending(v).length&&!ask('Existem itens críticos pendentes no checklist. Informe justificativa para liberar ou cancele e confira a vistoria.'))return;
+    if(editing?.quoteId&&(editing.value!==v.value||JSON.stringify(editing.serviceItems)!==JSON.stringify(v.serviceItems))&&!ask('Informe a aprovação do cliente para a mudança de escopo ou valor:'))return;
+    const bookingChanged=!editing||['entryDate','dueDate','boxId','responsibleId','plannedStart'].some(k=>editing[k as keyof VehicleEntry]!==v[k as keyof VehicleEntry]);
+    const conflicts=bookingChanged?reservationConflicts(v,vehicles):[];
+    if(conflicts.length&&!ask('Conflito com '+conflicts.map(x=>x.plate).join(', ')+'. Informe um motivo para autorizar a exceção ou cancele e ajuste o horário.'))return;
+    if(!(editing?await updateVehicle(v.id,v,editing,reasons.join(' | ')||undefined):await addVehicle(v,reasons.join(' | ')||undefined)))return fail("Não foi possível confirmar a gravação. Confira o aviso de sincronização no painel.");
     setDirty(false);toast({title:editing?'Ordem atualizada':'Check-in realizado',description:'Ordem registrada com sucesso.'});router.push('/flow');
   }
 
@@ -133,6 +142,7 @@ export default function NewVehiclePage() {
       <Input id="plate" value={plate} onChange={e=>{setPlate(e.target.value.toUpperCase().slice(0,8));setFound(false);setLast(undefined);setStep(0)}} disabled={!!editing} maxLength={8} placeholder="ABC-1234 ou ABC1D23" className="h-14 bg-secondary/30 uppercase font-black tracking-widest text-2xl text-center" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();lookup()}}}/>
       {!editing&&<Button type="button" className="h-14" disabled={!isLoaded} onClick={lookup}><Search className="mr-2 h-4 w-4"/> Localizar / cadastrar</Button>}</div>
       {found&&!editing&&<div className="rounded-xl bg-primary/10 p-3 text-sm">{last?<><p className="font-semibold">Veículo encontrado · Último atendimento</p><p>{dateBR(last.entryDate)} · {last.services.join(', ')} · {money(last.value)} · Saldo {money(balance(last))}</p>{isActive(last)?<a className="text-primary underline" href={'/vehicles/new?edit='+encodeURIComponent(last.id)}>Editar ordem ativa</a>:<Link className="text-primary underline" href={'/flow?plate='+encodeURIComponent(last.plate)}>Ver histórico completo</Link>}</>:'Veículo novo. Preencha nome e telefone para registrar a chegada.'}</div>}
+      {!editing&&<Button asChild variant="outline" className="w-full h-11"><Link href="/quotes">Consultar orçamentos aprovados</Link></Button>}
       {error&&!found&&<p role="alert" className="text-red-400 text-sm">{error}</p>}
     </CardContent></Card>
     {found&&<form noValidate onSubmit={save} onChange={()=>setDirty(true)} className="space-y-3 lg:space-y-4 pb-16 lg:pb-12">
@@ -165,7 +175,7 @@ export default function NewVehiclePage() {
           <Label htmlFor="due">Previsão de entrega</Label><Input id="due" type="datetime-local" value={due} onChange={e=>setDue(e.target.value)} className={control}/>
           <Label htmlFor="status">Situação</Label><select id="status" value={status} onChange={e=>setStatus(e.target.value as VehicleStatus)} className={selectClass}>{STATUSES.map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}</select>
           <Button type="button" variant="outline" size="sm" className="w-full" onClick={suggestDue}>Sugerir prazo pela duração</Button>
-          <Label htmlFor="responsible">Responsável (opcional)</Label><select id="responsible" className={selectClass} value={responsible} onChange={e=>setResponsible(e.target.value)}><option value="">Sem responsável</option>{employees.filter(e=>e.active!==false||e.id===responsible).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>
+          <Label htmlFor="boxId">Box de atendimento (opcional)</Label><select id="boxId" className={selectClass} value={boxId} onChange={e=>setBoxId(e.target.value)}><option value="">Sem box</option>{(company.boxes||[]).filter(b=>b.active||b.id===boxId).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select><Label htmlFor="responsible">Responsável (opcional)</Label><select id="responsible" className={selectClass} value={responsible} onChange={e=>setResponsible(e.target.value)}><option value="">Sem responsável</option>{employees.filter(e=>e.active!==false||e.id===responsible).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>
         </CardContent></Card>
 <details className="glass-card rounded-xl p-3"><summary className="font-semibold cursor-pointer min-h-11 flex items-center">Detalhes opcionais · avarias, observações e fotos</summary><div className="space-y-3 mt-3">
         <Card className="glass-card"><CardHeader className="p-4 lg:p-6"><CardTitle className="text-lg flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-amber-400"/> Condição na entrada</CardTitle></CardHeader><CardContent className="p-4 pt-0 lg:p-6 lg:pt-0 space-y-4">
@@ -180,7 +190,7 @@ export default function NewVehiclePage() {
         <Card className="glass-card"><CardHeader className="p-4 lg:p-6"><CardTitle className="text-lg">Registro fotográfico</CardTitle></CardHeader><CardContent className="p-4 pt-0 lg:p-6 lg:pt-0 grid grid-cols-1 sm:grid-cols-2 gap-4"><OrderPhotos label="Antes" photos={beforePhotos} onChange={p=>{setBeforePhotos(p);setDirty(true)}}/><OrderPhotos label="Depois" photos={afterPhotos} onChange={p=>{setAfterPhotos(p);setDirty(true)}}/></CardContent></Card>
 </div></details></div>
       <div className={cn("space-y-4",step===2?'block':'hidden')}>
-       <Card className="glass-card"><CardHeader className="p-4 lg:p-6"><CardTitle className="text-lg">Resumo da ordem</CardTitle></CardHeader><CardContent className="p-4 pt-0 lg:p-6 lg:pt-0 space-y-2 text-sm"><p className="font-semibold">{customer.name} · {plate}</p><p className="text-muted-foreground">{legacy?editing?.services.join(', '):items.map(i=>i.name).join(', ')||'Nenhum serviço'}</p><p>Previsão: {due&&Number.isFinite(new Date(due).getTime())?dateBR(new Date(due).toISOString()):'Não informada'}</p><div className="flex justify-between border-t border-border pt-2"><span>Total</span><strong className="money">{money(total)}</strong></div><div className="flex gap-2 flex-wrap"><Button type="button" size="sm" variant="outline" onClick={()=>go(1)}>Revisar serviços</Button>{editing&&<Button asChild size="sm" variant="outline"><Link href={'/receipt?id='+editing.id}>Ver comprovante</Link></Button>}</div></CardContent></Card>
+       <Card className="glass-card"><CardHeader className="p-4 lg:p-6"><CardTitle className="text-lg">Resumo da ordem</CardTitle></CardHeader><CardContent className="p-4 pt-0 lg:p-6 lg:pt-0 space-y-2 text-sm"><p className="font-semibold">{customer.name} · {plate}</p><p className="text-muted-foreground">{legacy?editing?.services.join(', '):items.map(i=>i.name).join(', ')||'Nenhum serviço'}</p><p>Previsão: {due&&Number.isFinite(new Date(due).getTime())?dateBR(new Date(due).toISOString()):'Não informada'}</p><div className="flex justify-between border-t border-border pt-2"><span>Total</span><strong className="money">{money(total)}</strong></div><div className="flex gap-2 flex-wrap"><Button type="button" size="sm" variant="outline" onClick={()=>go(1)}>Revisar serviços</Button>{editing&&<Button asChild size="sm" variant="outline"><Link href={'/receipt?id='+editing.id}>Ver comprovante</Link></Button>}{editing&&<Button asChild size="sm" variant="outline"><Link href={'/operations?id='+encodeURIComponent(editing.id)}>Vistoria e tempo</Link></Button>}</div></CardContent></Card>
         <Card className="glass-card"><CardHeader className="p-4 lg:p-6"><CardTitle className="text-lg flex items-center gap-2"><Wallet className="h-5 w-5 text-primary"/> Pagamento</CardTitle></CardHeader><CardContent className="p-4 pt-0 lg:p-6 lg:pt-0 space-y-3">
           <Label htmlFor="signal">{editing?'Registrar novo pagamento':'Sinal (opcional)'}</Label><Input id="signal" type="number" inputMode="decimal" min="0" step="0.01" value={signal} onChange={e=>setSignal(e.target.value)} placeholder="0,00"/>
           <Label htmlFor="method">Forma de pagamento</Label><select id="method" className={selectClass} value={method} onChange={e=>setMethod(e.target.value as PaymentMethod)}>{METHODS.map(m=><option key={m}>{m}</option>)}</select>

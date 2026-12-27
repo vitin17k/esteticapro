@@ -62,6 +62,16 @@ export interface VehicleEntry {
   payments?: PaymentRecord[];
   beforePhotos?: string[];
   afterPhotos?: string[];
+  quoteId?:string;
+  boxId?:string;
+  plannedStart?:string;
+  actualArrival?:string;
+  appointmentConfirmedAt?:string;
+  noShowAt?:string;
+  deliveredAt?:string;
+  inspection?:InspectionItem[];
+  workSessions?:WorkSession[];
+  orderEvents?:OrderEvent[];
 }
 
 export interface AttendanceRecord {
@@ -93,4 +103,20 @@ export interface CompanySettings {
   yardAlerts?: boolean;
   yardCapacity?: number;
   expenses?: ExpenseRecord[];
+  quotes?:Quote[];
+  boxes?:WorkBox[];
 }
+
+export type QuoteStatus = 'Rascunho'|'Enviado'|'Aprovado'|'Recusado'|'Vencido'|'Convertido'|'Substituído';
+export interface QuoteEvent { date:string; status:QuoteStatus; note?:string }
+export interface Quote {
+ id:string; number:string; version:number; previousId?:string; status:QuoteStatus;
+ plate:string; clientName:string; clientPhone:string; make:string; model:string; color?:string; category:VehicleCategory;
+ items:ServiceSnapshot[]; discount:number; total:number; scope:string; terms:string;
+ createdAt:string; validUntil:string; plannedStart:string; plannedEnd:string; responsibleId?:string; boxId?:string;
+ approval?:{date:string; evidence:string}; convertedOrderId?:string; events:QuoteEvent[];
+}
+export interface WorkBox { id:string; name:string; active:boolean }
+export interface InspectionItem { id:string; label:string; group:'entrada'|'execução'|'entrega'; state:'Pendente'|'OK'|'Avaria'|'Não aplicável'|'Não verificado'; critical:boolean; note?:string; checkedAt?:string; retiredAt?:string }
+export interface WorkSession { startedAt:string; endedAt?:string; responsibleId?:string }
+export interface OrderEvent { date:string; kind:'status'|'tempo'|'vistoria'|'agenda'|'comercial'; label:string; note?:string; responsibleId?:string }
