@@ -29,7 +29,7 @@ export function dashboardMetrics(vehicles:VehicleEntry[],employees:Employee[],co
   const active=vehicles.filter(isActive);
   const yard=active.filter(v=>v.status!=='Agendado');
   const late=active.filter(v=>isLate(v,now.getTime()));
-  const delivered=vehicles.filter(v=>v.status==='Entregue'&&within(v.lastStatusUpdate||v.entryDate));
+  const delivered=vehicles.filter(v=>v.status==='Entregue'&&within(v.deliveredAt||v.lastStatusUpdate||v.entryDate));
   const today=localDate(now);
   const dueToday=active.filter(v=>!!v.dueDate&&inBounds(v.dueDate,today,today));
   const services=new Map<string,number>();

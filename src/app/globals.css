@@ -109,3 +109,8 @@
 }
 
 @media(max-width:639px){ .mobile-dialog { animation:none!important; } }
+@media print{
+ body:has(.quote-paper) aside,body:has(.quote-paper) header.sticky,body:has(.quote-paper) nav,body:has(.quote-paper) .print-hide{display:none!important}
+ body:has(.quote-paper) .app-shell,body:has(.quote-paper) main{display:block;background:white!important;padding:0!important}
+ body:has(.quote-paper) .quote-paper{display:block!important;max-width:none!important;padding:12mm!important}
+}

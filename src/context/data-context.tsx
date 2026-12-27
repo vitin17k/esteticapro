@@ -2,9 +2,10 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import type { VehicleEntry, Employee, ServiceType, CompanySettings, AttendanceRecord, ExpenseRecord } from '@/lib/types';
+import type { VehicleEntry, Employee, ServiceType, CompanySettings, AttendanceRecord, ExpenseRecord, Quote, WorkBox } from '@/lib/types';
 import { MOCK_COMPANY } from '@/lib/mock-data';
 import { localDemo, supabase } from '@/lib/supabase-client';
+import { OperationError, initialOperational, operationalChange, reservationConflicts, reconcileInspection, appendEvent, checkQuote, quoteOrder, quoteTransition } from '@/lib/operations';
 import { Backup, parseBackup, restoreBackup } from '@/lib/backup';
 
 type Workspace = Omit<Backup,'format'>;
@@ -34,8 +35,13 @@ interface DataContextType extends Workspace {
   signOut:()=>Promise<boolean>;
   importLocal:()=>Promise<boolean>;
   importBackup:(backup:Backup)=>Promise<boolean>;
-  addVehicle:(v:VehicleEntry)=>Promise<boolean>;
-  updateVehicle:(id:string,updates:Partial<VehicleEntry>,expected?:VehicleEntry)=>Promise<boolean>;
+  addVehicle:(v:VehicleEntry,reason?:string)=>Promise<boolean>;
+  updateVehicle:(id:string,updates:Partial<VehicleEntry>,expected?:VehicleEntry,reason?:string)=>Promise<boolean>;
+  saveQuote:(quote:Quote,expected?:Quote)=>Promise<boolean>;
+  reviseQuote:(previous:Quote,next:Quote)=>Promise<boolean>;
+  changeQuote:(quote:Quote,status:Quote['status'],note?:string)=>Promise<boolean>;
+  convertQuote:(quote:Quote,orderId:string,reason?:string)=>Promise<boolean>;
+  saveBox:(box:WorkBox)=>Promise<boolean>;
   deleteVehicle:(id:string)=>Promise<boolean>;
   addEmployee:(e:Employee)=>Promise<boolean>;
   updateEmployee:(id:string,updates:Partial<Employee>)=>Promise<boolean>;
@@ -135,8 +141,8 @@ export function DataProvider({children}:{children:React.ReactNode}) {
       if(stamp!==generation.current||owner.current!==forOwner)return false;
       if(!row){setError('Dados alterados em outro dispositivo. Atualize o painel e repita a alteração. Nada foi sobrescrito.');return false}
       install(row as SavedWorkspace);return true;
-    }catch{
-      if(stamp===generation.current)setError('Não foi possível salvar. Sua alteração não foi confirmada; verifique a conexão e tente novamente.');
+    }catch(e){
+      if(stamp===generation.current)setError(e instanceof OperationError?e.message:'Não foi possível salvar. Sua alteração não foi confirmada; verifique a conexão e tente novamente.');
       return false;
     }finally{lock.current=false;setSaving(false)}
   }
@@ -154,8 +160,60 @@ export function DataProvider({children}:{children:React.ReactNode}) {
 
   return <DataContext.Provider value={{
     ...data, lastSynced, isLoaded, authReady, session, cloud:!!supabase, demo:localDemo, isSaving,error,localImportAvailable,reload:()=>load(owner.current),signOut,importLocal,importBackup,
-    addVehicle:v=>save(s=>({...s,vehicles:[v,...s.vehicles]})),
-    updateVehicle:(id,updates,expected)=>save(s=>({...s,vehicles:s.vehicles.map(v=>v.id===id?{...v,...updates}:v)}),expected),
+    addVehicle:(v,reason)=>save(s=>{
+      let next=initialOperational(v,new Date().toISOString());
+      if(reservationConflicts(next,s.vehicles).length){if(!reason?.trim())throw new OperationError('Horário em conflito com outro veículo no box ou responsável.');next={...next,orderEvents:appendEvent(next,'agenda','Conflito autorizado',new Date().toISOString(),reason.trim())};}
+      return {...s,vehicles:[next,...s.vehicles]};
+    }),
+    updateVehicle:(id,updates,expected,reason)=>save(s=>({...s,vehicles:s.vehicles.map(v=>{
+      if(v.id!==id)return v;
+      const date=new Date().toISOString();
+      let next=operationalChange(v,reconcileInspection(v,{...v,...updates},date),date,reason);
+      const changed=['entryDate','dueDate','boxId','responsibleId','plannedStart'].some(k=>v[k as keyof VehicleEntry]!==next[k as keyof VehicleEntry]);
+      if(changed){
+        // Actual arrival may differ from the booked start; retain booking and flag conflict without blocking receipt.
+        const arrival=v.status==='Agendado'&&next.status==='Na Fila';
+        if(reservationConflicts(next,s.vehicles).length&&!arrival&&!reason?.trim())throw new OperationError('Horário em conflito com outro veículo no box ou responsável.');
+        next={...next,orderEvents:appendEvent(next,'agenda',arrival?'Chegada registrada':'Agenda atualizada',date,reason?.trim())};
+      }
+      if(v.quoteId&&(v.value!==next.value||JSON.stringify(v.serviceItems)!==JSON.stringify(next.serviceItems))){
+        if(!reason?.trim())throw new OperationError('Registre a aprovação do cliente para mudar os serviços ou valores combinados.');
+        next={...next,orderEvents:appendEvent(next,'comercial','Combinado revisado',date,reason.trim())};
+      }
+      return next;
+    })}),expected),
+    saveQuote:(q,expected)=>save(s=>{
+      checkQuote(q);
+      const quotes=s.company.quotes||[];
+      if(expected){const found=quotes.find(x=>x.id===expected.id);if(JSON.stringify(found)!==JSON.stringify(expected)||found?.status!=='Rascunho'||q.id!==expected.id||q.status!=='Rascunho')throw new OperationError('Orçamento atualizado ou já enviado. Crie uma revisão.');}
+      else if(quotes.some(x=>x.id===q.id)||q.status!=='Rascunho')throw new OperationError('Orçamento inválido.');
+      return {...s,company:{...s.company,quotes:expected?quotes.map(x=>x.id===q.id?q:x):[q,...quotes]}};
+    }),
+    reviseQuote:(previous,next)=>save(s=>{
+      checkQuote(next);
+      const quotes=s.company.quotes||[],found=quotes.find(x=>x.id===previous.id);
+      if(JSON.stringify(found)!==JSON.stringify(previous)||!found||['Convertido','Substituído'].includes(found.status)||quotes.some(x=>x.id===next.id||x.number===previous.number&&x.version>previous.version))throw new OperationError('Já existe uma revisão mais recente ou a proposta não pode ser revisada.');
+      return {...s,company:{...s.company,quotes:[next,...quotes]}};
+
+    }),
+    changeQuote:(q,status,note)=>save(s=>{
+      const quotes=s.company.quotes||[],found=quotes.find(x=>x.id===q.id);
+      if(JSON.stringify(found)!==JSON.stringify(q))throw new OperationError('Orçamento atualizado. Abra novamente.');
+      const date=new Date().toISOString();
+      if(status==='Aprovado'&&quotes.some(x=>x.number===q.number&&x.id!==q.id&&(x.status==='Convertido'||x.version>q.version&&x.status==='Aprovado')))throw new OperationError('Uma versão mais recente ou convertida já existe.');
+      const next=quoteTransition(q,status,date,note);
+      return {...s,company:{...s.company,quotes:quotes.map(x=>x.id===q.id?next:status==='Aprovado'&&x.number===q.number&&x.version<q.version&&['Rascunho','Enviado','Aprovado','Vencido'].includes(x.status)?{...x,status:'Substituído' as const,events:[...x.events,{date,status:'Substituído' as const,note:'Nova versão '+q.version+' aprovada'}]}:x)}};
+
+    }),
+    convertQuote:(q,id,reason)=>save(s=>{
+      const quotes=s.company.quotes||[],found=quotes.find(x=>x.id===q.id);
+      if(JSON.stringify(found)!==JSON.stringify(q))throw new OperationError('Orçamento atualizado. Abra novamente.');
+      if(quotes.some(x=>x.number===q.number&&x.status==='Convertido'))throw new OperationError('Uma versão deste orçamento já foi convertida.');
+      const date=new Date().toISOString();let v=quoteOrder(q,s.vehicles,id,date);
+      if(reservationConflicts(v,s.vehicles).length){if(!reason?.trim())throw new OperationError('Conflito de agenda. Ajuste o box/horário ou registre exceção.');v={...v,orderEvents:appendEvent(v,'agenda','Conflito autorizado',date,reason.trim())};}
+      return {...s,vehicles:[v,...s.vehicles],company:{...s.company,quotes:quotes.map(x=>x.id===q.id?{...x,status:'Convertido' as const,convertedOrderId:id,events:[...x.events,{date,status:'Convertido' as const}]}:x)}};
+    }),
+    saveBox:box=>save(s=>({...s,company:{...s.company,boxes:(s.company.boxes||[]).some(b=>b.id===box.id)?(s.company.boxes||[]).map(b=>b.id===box.id?box:b):[...(s.company.boxes||[]),box]}})),
     deleteVehicle:id=>save(s=>({...s,vehicles:s.vehicles.filter(v=>v.id!==id)})),
     addEmployee:e=>save(s=>({...s,employees:[...s.employees,e]})),
     updateEmployee:(id,updates)=>employeeUpdate(id,e=>({...e,...updates,attendance:updates.dailyRate!==undefined&&updates.dailyRate!==e.dailyRate?e.attendance.map(a=>a.rateSnapshot===undefined?{...a,rateSnapshot:e.dailyRate,legacyRate:true}:a):e.attendance})),
